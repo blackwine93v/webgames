@@ -3,6 +3,7 @@ import { createWorld, BOXES, HUT, groundY } from './world.js';
 import { WORLD, CELL, N, CELL_AREA, PRICE, EARTH, UPG, TOOL_INFO, stats, fmtMoney, fmtArea } from './config.js';
 import { audioInit, sfx, setMuted, setVolume, isMuted, setNight } from './audio.js';
 import { createFx } from './fx.js';
+import { createHandKit } from './hand.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -130,8 +131,12 @@ const mDarkG = new THREE.MeshLambertMaterial({ color: 0x333a3d });
 const bx = (w, h, d, x, y, z, m, p) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); p.add(o); return o; };
 const vm = new THREE.Group(); camera.add(vm); vm.position.set(0.26, -0.27, -0.45); vm.scale.setScalar(0.85);
 const vmTool = new THREE.Group(); vm.add(vmTool);
-const vmLeft = new THREE.Group(); vm.add(vmLeft); vmLeft.position.set(-0.5, -0.12, -0.1);
-bx(0.09, 0.08, 0.26, 0, 0, 0, skin, vmLeft);
+const vmLeft = new THREE.Group(); vm.add(vmLeft); vmLeft.position.set(-0.44, -0.1, -0.12);
+const HK = createHandKit(THREE, {});
+const handR = HK.makeHand(1), handL = HK.makeHand(-1);
+vmLeft.add(handL);
+function placeLeft(pose, yaw, dir, roll = 0) { handL.rotation.set(0, 0, roll); handL.userData.aim(yaw, dir); handL.userData.setPose(pose); }
+function placeRight(pose, x, y, z, yaw, dir, roll = 0) { handR.position.set(x, y, z); handR.rotation.set(0, 0, roll); handR.userData.aim(yaw, dir); handR.userData.setPose(pose); vmTool.add(handR); }
 const VM_SCRAPER = { butter: [.03, .22, .12], putty: [.09, .16, .16], floor: [.22, .12, .45], wall: [.34, .12, .6], giant: [.6, .16, .8] };
 
 function makeRobotMesh() {
@@ -153,23 +158,23 @@ function buildVM() {
   vmTool.rotation.set(0, 0, 0); vmTool.position.set(0, 0, 0);
   vmSlot = slot; vmToolId = ST.tool;
   if (slot === 'scrape') {
-    if (ST.tool === 'hand') { bx(.09, .08, .26, 0, 0, 0, skin, vmTool); vmLeft.visible = true; }
+    if (ST.tool === 'hand') { placeRight('flat', 0, 0, 0, 0, [.42, -.34, 1]); placeLeft('flat', 0, [-.42, -.34, 1]); vmLeft.visible = true; }
     else {
       const [bw, bl, hl] = VM_SCRAPER[ST.tool]; vmLeft.visible = true;
       bx(.04, .04, hl, 0, 0, -hl / 2, mOrange, vmTool); bx(bw, .012, bl, 0, -.012, -hl - bl / 2, mSteel, vmTool);
-      bx(.075, .07, .11, 0, 0, -.02, skin, vmTool); vmTool.rotation.x = -.42; vmTool.position.set(0, .02, .1);
+      placeRight('grip', .046, .043, -.035, Math.PI / 2, [.6, -.3, .8]); placeLeft('open', 0, [-.42, -.34, 1]); vmTool.rotation.x = -.42; vmTool.position.set(0, .02, .1);
     }
   } else if (slot === 'tape') {
     const roll = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .1, 16), mGreen); roll.rotation.z = Math.PI / 2; vmTool.add(roll);
     const hole = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .11, 12), mDarkG); hole.rotation.z = Math.PI / 2; vmTool.add(hole);
-    bx(.08, .07, .12, .02, -.07, .05, skin, vmTool);
+    placeRight('cup', 0, .112, .0, 0, [.4, -.3, 1]); placeLeft('open', 0, [-.42, -.34, 1]);
   } else if (slot === 'vac') {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .55, 12), mDarkG); t.rotation.x = Math.PI / 2; t.position.z = -.25; vmTool.add(t);
     const n = new THREE.Mesh(new THREE.CylinderGeometry(.06, .13, .16, 12), mSteel); n.rotation.x = Math.PI / 2; n.position.z = -.58; vmTool.add(n);
-    bx(.08, .07, .12, 0, -.06, .02, skin, vmTool); vmTool.rotation.x = -.2;
+    placeRight('cup', .066, .074, .02, Math.PI / 2, [.6, -.3, .8]); placeLeft('open', 0, [-.42, -.34, 1]); vmTool.rotation.x = -.2;
   } else if (slot === 'robot') {
     const r = makeRobotMesh(); r.scale.setScalar(.2); r.rotation.y = Math.PI; r.position.set(0, -.08, -.25); vmTool.add(r);
-    bx(.08, .07, .12, .1, -.08, .05, skin, vmTool);
+    placeRight('open', 0, -.118, -.19, 0, [-.4, .4, 1], Math.PI); placeLeft('open', 0, [-.42, -.34, 1]);
   }
 }
 
@@ -464,6 +469,8 @@ function updateMarkers() {
 }
 let hudT = 0, dispMoney = 0, moneyTxt = '';
 function updateHUD(dt) {
+  const needLock = mode === 'play' && !TOUCH && !document.pointerLockElement && !window.__noLockPause;
+  if (needLock !== lockHintOn) { lockHintOn = needLock; showEl('lockhint', needLock); }
   dispMoney += (S.money - dispMoney) * Math.min(1, dt * 8); if (Math.abs(S.money - dispMoney) < 1) dispMoney = S.money;
   const mt = fmtMoney(Math.round(dispMoney)); if (mt !== moneyTxt) { moneyTxt = mt; $('money').childNodes[0].nodeValue = mt; }
   // phần động — mỗi frame
@@ -581,8 +588,13 @@ function mapMarks() {
 
 /* =================== chế độ / menu =================== */
 const showEl = (id, v) => $(id).classList.toggle('hidden', !v);
+let lockHintOn = false;
 function lockPointer() { if (!TOUCH) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function unlockPointer() { if (!TOUCH && document.pointerLockElement) document.exitPointerLock(); }
+document.addEventListener('fullscreenchange', () => {   // giữ phím Esc cho game khi toàn màn hình (Chrome); giữ Esc để thoát
+  if (TOUCH || !navigator.keyboard) return;
+  try { if (document.fullscreenElement) navigator.keyboard.lock(['Escape']).catch(() => { }); else navigator.keyboard.unlock(); } catch (e) { }
+});
 function goFullscreen() {
   const el = document.documentElement; const f = el.requestFullscreen || el.webkitRequestFullscreen;
   if (document.fullscreenElement) { document.exitFullscreen?.(); return; }
@@ -632,6 +644,7 @@ $('mapClose').addEventListener('click', closeUi);
 
 /* =================== bàn phím & chuột =================== */
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { e.preventDefault(); $('setClose').click(); return; }
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
@@ -642,7 +655,7 @@ addEventListener('keydown', e => {
     else if (e.code === 'Tab' || e.code === 'KeyU') openUpg();
     else if (e.code === 'KeyM') openMap();
     else if (e.code === 'KeyN') { setMuted(!isMuted()); SETTINGS.muted = isMuted(); saveSettings(); toast(isMuted() ? '🔇 Tắt âm' : '🔊 Bật âm'); }
-    else if (e.code === 'Escape') pause();
+    else if (e.code === 'Escape') unlockPointer();   // Esc không tạm dừng: chỉ thả chuột (tạm dừng bằng nút ⏸)
   } else if (mode === 'ui') {
     if (e.code === 'Tab' || e.code === 'KeyU' || e.code === 'Escape' || e.code === 'KeyM') closeUi();
     else if ((e.code === 'Enter' || e.code === 'Space') && selId && !$('upg').classList.contains('hidden')) buyUpgrade(selId);
@@ -650,15 +663,21 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { clearInput(); });
-addEventListener('mousedown', e => { if (mode === 'play' && !TOUCH && e.button === 0 && document.pointerLockElement) inp.l = true; });
+addEventListener('mousedown', e => {
+  if (mode !== 'play' || TOUCH || e.button !== 0) return;
+  if (document.pointerLockElement) inp.l = true;
+  else if (!e.target.closest('button')) lockPointer();   // nhấp vào màn hình để khóa chuột lại
+});
 addEventListener('mouseup', e => { if (e.button === 0) inp.l = false; });
 addEventListener('mousemove', e => {
   if (mode !== 'play' || TOUCH || !document.pointerLockElement) return;
   const k = 0.0022 * SETTINGS.sens / 100; P.yaw -= e.movementX * k; P.pitch = clamp(P.pitch - e.movementY * k * (SETTINGS.invertY ? -1 : 1), -1.5, 1.5);
 });
 addEventListener('wheel', e => { if (mode !== 'play' || TOUCH) return; const avail = SLOTS.map((s, i) => s.ok() ? i : -1).filter(i => i >= 0); const cur = avail.indexOf(SLOTS.findIndex(s => s.k === slot)); setSlot(avail[(cur + (e.deltaY > 0 ? 1 : -1) + avail.length) % avail.length]); }, { passive: true });
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && !TOUCH && !window.__noLockPause) pause(); });
-document.addEventListener('pointerlockerror', () => { if (mode === 'play' && !TOUCH) pause(); });
+// mất khóa chuột (Esc của trình duyệt, đổi cửa sổ…) KHÔNG tạm dừng; hiện gợi ý nhấp để nhìn tiếp
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) clearInput(); });
+$('bPauseD').addEventListener('click', e => { e.stopPropagation(); pause(); });
+$('bPauseD').addEventListener('mousedown', e => e.stopPropagation());
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 /* =================== cảm ứng =================== */
@@ -791,4 +810,4 @@ requestAnimationFrame(loop);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 
 // tiện cho gỡ lỗi
-window.__game = { step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, FX, get floats() { return floats; }, mapMarks, interact, pickRobot, jump, save, fireVac, fireTape, lookQ, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };
+window.__game = { vm, vmTool, vmLeft, handR, handL,  step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, FX, get floats() { return floats; }, mapMarks, interact, pickRobot, jump, save, fireVac, fireTape, lookQ, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };

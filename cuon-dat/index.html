@@ -25,6 +25,8 @@
   <div id="money">$0</div>
   <div id="bag"><span class="ico">🎒</span><span id="bagtxt">0 / 0,4 m²</span><div class="bar"><i id="bagbar"></i></div><div id="carried"></div></div>
   <div id="earth"><span id="earthpct">0%</span><div id="globe"></div></div>
+  <button id="bPauseD" title="Tạm dừng">⏸ Tạm dừng</button>
+  <div id="lockhint" class="hidden">🖱 Nhấp chuột vào màn hình để nhìn tiếp</div>
   <div id="area">Khu vực: <b id="areapct">0%</b></div>
   <div id="daybox">Ngày <b id="day">1</b> · <span id="clock">08:00</span></div>
   <div id="toolbar"></div>
@@ -71,7 +73,7 @@
     <div class="help desktop-only">
       <b>WASD</b> di chuyển · <b>Chuột</b> nhìn · <b>Giữ chuột trái</b> cuộn cỏ · <b>Shift</b> chạy · <b>Space</b> nhảy<br>
       <b>E</b> trải cỏ lên bản đồ / lấy thùng robot · <b>R</b> nhặt robot · <b>1-4</b> đổi dụng cụ / kỹ năng<br>
-      <b>Tab</b> hoặc <b>U</b> cây nâng cấp · <b>M</b> bản đồ · <b>N</b> tắt/bật âm · <b>Esc</b> tạm dừng
+      <b>Tab</b> hoặc <b>U</b> cây nâng cấp · <b>M</b> bản đồ · <b>N</b> tắt/bật âm · <b>Esc</b> đóng bảng đang mở · tạm dừng bằng nút <b>⏸</b> trên màn hình
     </div>
     <div class="help touch-only">
       <b>Cần trái</b> di chuyển · <b>Kéo bên phải</b> để nhìn · <b>Giữ nút ⛏️</b> cuộn cỏ<br>
@@ -89,7 +91,7 @@ window.addEventListener('unhandledrejection',function(e){show(String(e&&e.reason
 </script>
 <!-- ===== cây nâng cấp ===== -->
 <div id="upg" class="overlay hidden">
-  <div id="upgHead"><span id="upgMoney">$0</span><button id="upgClose">✕ Đóng</button></div>
+  <div id="upgHead"><span id="upgMoney">$0</span><button id="upgClose">✕ Đóng <small class="esc">Esc</small></button></div>
   <div id="treeView"><div id="tree"></div></div>
   <div id="info">
     <div id="infoIcon">🌳</div>
@@ -117,7 +119,7 @@ window.addEventListener('unhandledrejection',function(e){show(String(e&&e.reason
 <div id="map" class="overlay hidden">
   <div id="mapWrap"><canvas id="mapCanvas" width="800" height="800"></canvas><div id="mapMarks"></div></div>
   <div id="mapLegend">🟩 đã trải · 🟫 đã cuộn, chưa trải · 🔵 bạn · 🏠 chòi · 🤖 robot</div>
-  <button id="mapClose">✕ Đóng</button>
+  <button id="mapClose">✕ Đóng <small class="esc">Esc</small></button>
 </div>
 
 <!-- ===== thắng ===== -->
