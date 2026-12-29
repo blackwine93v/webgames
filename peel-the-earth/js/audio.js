@@ -1,6 +1,6 @@
 // ===== Âm thanh tổng hợp bằng WebAudio (không dùng file) =====
 let ctx = null, master = null, noiseBuf = null, muted = false;
-let wind = null, windGain = null, cricketGain = null, vacNode = null;
+let wind = null, windGain = null, cricketGain = null, cricketOsc = null, cricketAm = null, nextChirp = 0, vacNode = null;
 
 export function audioInit() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -9,23 +9,38 @@ export function audioInit() {
   master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  // gió nền
-  wind = ctx.createBufferSource(); wind.buffer = noiseBuf; wind.loop = true;
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-  windGain = ctx.createGain(); windGain.gain.value = 0.05;
+  // gió nền: tiếng ồn nâu (trầm) + gợn chậm, không lặp ngắn
+  const wl = ctx.sampleRate * 8;
+  const windBuf = ctx.createBuffer(1, wl, ctx.sampleRate); const wd = windBuf.getChannelData(0);
+  let last = 0; for (let i = 0; i < wl; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; wd[i] = last * 3.5; }
+  wind = ctx.createBufferSource(); wind.buffer = windBuf; wind.loop = true;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+  windGain = ctx.createGain(); windGain.gain.value = 0.06;
+  const wl2 = ctx.createOscillator(); wl2.frequency.value = 0.11;
+  const wl2g = ctx.createGain(); wl2g.gain.value = 0.025; wl2.connect(wl2g).connect(windGain.gain); wl2.start();
   wind.connect(lp).connect(windGain).connect(master); wind.start();
-  // dế đêm
-  const osc = ctx.createOscillator(); osc.frequency.value = 4300;
-  const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 22;
-  const lfoG = ctx.createGain(); lfoG.gain.value = 0.5; const bias = ctx.createGain(); bias.gain.value = 0;
+  // dế đêm: một dao động im lặng, mỗi lần kêu mở cổng theo vài nhịp ngắn
+  cricketOsc = ctx.createOscillator(); cricketOsc.frequency.value = 3600;
+  cricketAm = ctx.createGain(); cricketAm.gain.value = 0;
   cricketGain = ctx.createGain(); cricketGain.gain.value = 0;
-  const am = ctx.createGain(); am.gain.value = 0;
-  lfo.connect(lfoG).connect(am.gain); osc.connect(am).connect(cricketGain).connect(master);
-  osc.start(); lfo.start();
+  cricketOsc.connect(cricketAm).connect(cricketGain).connect(master); cricketOsc.start();
+}
+function chirp() {
+  const t = ctx.currentTime + 0.02, f = 3300 + Math.random() * 600, n = 3 + (Math.random() * 3 | 0);
+  cricketOsc.frequency.setValueAtTime(f, t);
+  for (let i = 0; i < n; i++) {
+    const t0 = t + i * 0.085, g = cricketAm.gain;
+    g.setValueAtTime(0, t0); g.linearRampToValueAtTime(1, t0 + 0.012); g.linearRampToValueAtTime(0, t0 + 0.05);
+  }
+  nextChirp = t + n * 0.085 + 0.7 + Math.random() * 2.2;
 }
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
 export function isMuted() { return muted; }
-export function setNight(n) { if (cricketGain) cricketGain.gain.value = 0.012 * n; }
+export function setNight(n) {
+  if (!cricketGain) return;
+  cricketGain.gain.value = 0.02 * n;
+  if (n > 0.08 && ctx.currentTime >= nextChirp) chirp();
+}
 
 function noise(dur, f0, f1, gain, q = 1.2, type = 'bandpass', delay = 0) {
   if (!ctx) return;
