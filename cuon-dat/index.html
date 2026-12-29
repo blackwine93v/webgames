@@ -9,11 +9,11 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="description" content="Game tăng dần 3D góc nhìn thứ nhất: lột cỏ, bán bản đồ, nâng cấp dụng cụ và robot.">
-<meta name="apple-mobile-web-app-title" content="Lột Trái Đất">
+<meta name="description" content="Game tăng dần 3D góc nhìn thứ nhất: cuộn cỏ, bán bản đồ, nâng cấp dụng cụ và robot.">
+<meta name="apple-mobile-web-app-title" content="Cuộn Đất">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Lột Trái Đất — Peel the Earth (web)</title>
-<meta name="claude:search" content="Lột Trái Đất là game tăng dần (incremental) 3D góc nhìn thứ nhất: bạn lột từng mảnh cỏ, mang về chòi bản đồ để bán, rồi nâng cấp dụng cụ, băng dính, máy hút bụi và robot. Chơi bằng WASD và chuột hoặc cần cảm ứng trên điện thoại. Cảnh đồng cỏ có ngày đêm, lấy cảm hứng từ Peel the Earth.">
+<title>Cuộn Đất — cuộn cả thế giới thành tấm bản đồ</title>
+<meta name="claude:search" content="Cuộn Đất là game tăng dần (incremental) 3D góc nhìn thứ nhất: bạn cuộn từng mảnh cỏ, mang về chòi bản đồ để bán, rồi nâng cấp dụng cụ, keo, máy hút đất và robot. Chơi bằng WASD và chuột hoặc cần cảm ứng trên điện thoại. Cảnh đồng cỏ có ngày đêm.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -43,7 +43,7 @@
   <div id="lookzone"></div>
   <div id="joy"><i></i></div>
   <div id="tbtns">
-    <button id="bUse" class="big">⛏️<small>LỘT</small></button>
+    <button id="bUse" class="big">⛏️<small>CUỘN</small></button>
     <button id="bE" class="mid">🤚<small>E</small></button>
     <button id="bR" class="mid">♻️<small>Nhặt</small></button>
     <button id="bJump" class="mid">⤒<small>Nhảy</small></button>
@@ -60,8 +60,8 @@
 <div id="menu" class="overlay">
   <div class="card">
     <div id="boot">⚠ JavaScript chưa chạy nên game không khởi động được. Nếu bạn mở file từ ứng dụng Tệp (Files) thì đây chỉ là bản xem trước — hãy mở bằng Documents by Readdle hoặc trình duyệt khác.</div>
-    <h1>LỘT TRÁI ĐẤT</h1>
-    <p class="sub">Bạn được “Cục Bản Đồ Chính Xác” thuê để tạo tấm bản đồ chuẩn nhất lịch sử — bằng cách lột chính mặt đất ra, từng mảnh cỏ một. Bắt đầu bằng đôi tay trần, kết thúc bằng… cả hành tinh.</p>
+    <h1>CUỘN ĐẤT</h1>
+    <p class="sub">Bạn được “Viện Địa Đồ Hoàn Hảo” thuê để tạo tấm bản đồ chuẩn nhất lịch sử — bằng cách cuộn chính mặt đất lại, từng mảnh cỏ một. Bắt đầu bằng đôi tay trần, kết thúc bằng… cả hành tinh.</p>
     <button id="btnStart" class="primary">▶ Bắt đầu</button>
     <div class="row">
       <button id="btnSet">⚙ Cài đặt</button>
@@ -69,16 +69,16 @@
       <button id="btnReset" class="danger">🗑 Xóa tiến trình</button>
     </div>
     <div class="help desktop-only">
-      <b>WASD</b> di chuyển · <b>Chuột</b> nhìn · <b>Giữ chuột trái</b> lột cỏ · <b>Shift</b> chạy · <b>Space</b> nhảy<br>
-      <b>E</b> dán cỏ lên bản đồ / lấy thùng robot · <b>R</b> nhặt robot · <b>1-4</b> đổi dụng cụ / kỹ năng<br>
+      <b>WASD</b> di chuyển · <b>Chuột</b> nhìn · <b>Giữ chuột trái</b> cuộn cỏ · <b>Shift</b> chạy · <b>Space</b> nhảy<br>
+      <b>E</b> trải cỏ lên bản đồ / lấy thùng robot · <b>R</b> nhặt robot · <b>1-4</b> đổi dụng cụ / kỹ năng<br>
       <b>Tab</b> hoặc <b>U</b> cây nâng cấp · <b>M</b> bản đồ · <b>N</b> tắt/bật âm · <b>Esc</b> tạm dừng
     </div>
     <div class="help touch-only">
-      <b>Cần trái</b> di chuyển · <b>Kéo bên phải</b> để nhìn · <b>Giữ nút ⛏️</b> lột cỏ<br>
-      <b>🤚</b> dán cỏ lên bản đồ / lấy thùng robot · <b>♻️</b> nhặt robot · <b>🌳</b> nâng cấp · <b>🗺️</b> bản đồ<br>
+      <b>Cần trái</b> di chuyển · <b>Kéo bên phải</b> để nhìn · <b>Giữ nút ⛏️</b> cuộn cỏ<br>
+      <b>🤚</b> trải cỏ lên bản đồ / lấy thùng robot · <b>♻️</b> nhặt robot · <b>🌳</b> nâng cấp · <b>🗺️</b> bản đồ<br>
       Nên xoay ngang điện thoại.
     </div>
-    <div class="loop">Vòng lặp: lột cỏ → đầy túi → chạy về chòi → dán lên bản đồ lấy tiền → nâng cấp.</div>
+    <div class="loop">Vòng lặp: cuộn cỏ → đầy giỏ → chạy về chòi → trải lên bản đồ lấy tiền → nâng cấp.</div>
   </div>
 </div>
 
@@ -116,7 +116,7 @@ window.addEventListener('unhandledrejection',function(e){show(String(e&&e.reason
 <!-- ===== bản đồ ===== -->
 <div id="map" class="overlay hidden">
   <div id="mapWrap"><canvas id="mapCanvas" width="800" height="800"></canvas><div id="mapMarks"></div></div>
-  <div id="mapLegend">🟩 đã dán · 🟫 đã lột, chưa dán · 🔵 bạn · 🏠 chòi · 🤖 robot</div>
+  <div id="mapLegend">🟩 đã trải · 🟫 đã cuộn, chưa trải · 🔵 bạn · 🏠 chòi · 🤖 robot</div>
   <button id="mapClose">✕ Đóng</button>
 </div>
 

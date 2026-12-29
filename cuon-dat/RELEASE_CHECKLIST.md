@@ -9,7 +9,7 @@ Last audit: 2026-12-29 (headless Chrome with SwiftShader, no real phone or GPU).
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1 | **Own identity: name, text, art** | ❌ | The game is a close clone of "Peel the Earth" (kohlgames), which is itself coming to Steam. Code and assets are original, but the title, the sign text ("Cục Bản Đồ Chính Xác") and the exact loop are too close. Stores can reject it, and the name may carry trademark risk. Pick a new name, rewrite the lore text, and change at least the look of the map and the tool names before any store release. |
+| 1 | **Own identity: name, text, art** | ⚠ Renamed to "Cuộn Đất" (2026-12-29): new title, tool, upgrade and story names. Still needs a new look for the map and hut, and a trademark check on the new name. Old notes: | The game is a close clone of "Peel the Earth" (kohlgames), which is itself coming to Steam. Code and assets are original, but the title, the sign text ("Cục Bản Đồ Chính Xác") and the exact loop are too close. Stores can reject it, and the name may carry trademark risk. Pick a new name, rewrite the lore text, and change at least the look of the map and the tool names before any store release. |
 | 2 | Real device test (iPhone Safari, mid-range Android) | ❌ | Never run on a real phone. WebGL2, MSAA render target, audio unlock and touch look must be checked by hand. |
 | 3 | Pick the store target | ❌ | Decision needed: web/PWA, App Store / Google Play (wrapper), or Steam (desktop wrapper). Each needs different packaging. |
 

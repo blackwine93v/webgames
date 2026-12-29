@@ -191,7 +191,7 @@ function signTex() {
     g.fillStyle = '#2b1d12'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#e7c46a'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#f2d98a'; g.font = 'bold 74px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('CỤC BẢN ĐỒ CHÍNH XÁC', w / 2, h / 2 + 4);
+    g.fillText('VIỆN ĐỊA ĐỒ HOÀN HẢO', w / 2, h / 2 + 4);
   });
 }
 
@@ -208,7 +208,7 @@ export function createWorld(cfg) {
   camera.rotation.order = 'YXZ';
   scene.add(camera);
 
-  /* ----- mặt nạ lột cỏ: 0 cỏ, 1 đã lột (chưa dán), 2 đã dán, 3 khu dọn sẵn ----- */
+  /* ----- mặt nạ cuộn cỏ: 0 cỏ, 1 đã lột (chưa dán), 2 đã trải, 3 khu dọn sẵn ----- */
   const mask = new Uint8Array(N * N);
   const maskTex = new THREE.DataTexture(mask, N, N, THREE.RedFormat, THREE.UnsignedByteType);
   maskTex.minFilter = maskTex.magFilter = THREE.NearestFilter;

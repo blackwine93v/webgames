@@ -1,7 +1,7 @@
 {
-  "name": "Lột Trái Đất",
-  "short_name": "Lột Trái Đất",
-  "description": "Game tăng dần 3D góc nhìn thứ nhất: lột cỏ, bán bản đồ, nâng cấp dụng cụ và robot.",
+  "name": "Cuộn Đất",
+  "short_name": "Cuộn Đất",
+  "description": "Game tăng dần 3D góc nhìn thứ nhất: cuộn cỏ, bán bản đồ, nâng cấp dụng cụ và robot.",
   "lang": "vi",
   "start_url": "./index.html",
   "scope": "./",

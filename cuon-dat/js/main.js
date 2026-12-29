@@ -1,4 +1,4 @@
-// ===== LỘT TRÁI ĐẤT (web) — gameplay, UI, điều khiển =====
+// ===== CUỘN ĐẤT (web) — gameplay, UI, điều khiển =====
 import { createWorld, BOXES, HUT, groundY } from './world.js';
 import { WORLD, CELL, N, CELL_AREA, PRICE, EARTH, UPG, TOOL_INFO, stats, fmtMoney, fmtArea } from './config.js';
 import { audioInit, sfx, setMuted, setVolume, isMuted, setNight } from './audio.js';
@@ -51,7 +51,7 @@ const cellC = i => (i + 0.5) * CELL - WORLD / 2;
 /* ---- khu dọn sẵn quanh chòi ---- */
 for (let j = cellOf(-7); j <= cellOf(2); j++) for (let i = cellOf(-7); i <= cellOf(7); i++) { mask[j * N + i] = 3; clearedCells++; }
 
-/* =================== lột cỏ =================== */
+/* =================== cuộn cỏ =================== */
 const CAND = new Int32Array(700000);
 const dirty = { i0: N, i1: -1, j0: N, j1: -1 };
 const pend = { i0: N, i1: -1, j0: N, j1: -1 };
@@ -99,7 +99,7 @@ function peelDisc(x, z, rad, budget) {
   return peelCells(cellOf(x) - r, cellOf(z) - r, cellOf(x) + r, cellOf(z) + r, (i, j) => { const dx = cellC(i) - x, dz = cellC(j) - z; return dx * dx + dz * dz <= rad * rad; }, budget, null);
 }
 
-/* ---- dán lên bản đồ ---- */
+/* ---- trải lên bản đồ ---- */
 function pasteOnMap() {
   if (pend.i1 < 0) return;
   for (let j = pend.j0; j <= pend.j1; j++) for (let i = pend.i0; i <= pend.i1; i++) { const id = j * N + i; if (mask[id] === 1) mask[id] = 2; }
@@ -108,10 +108,10 @@ function pasteOnMap() {
 }
 function depositPlayer() {
   const cells = S.bagCells + S.carriedCells;
-  if (!cells) { toast('Túi trống — hãy đi lột cỏ trước!'); deny(); return; }
+  if (!cells) { toast('Giỏ trống — hãy đi cuộn cỏ trước!'); deny(); return; }
   const v = Math.round(cellsValue(cells));
   S.money += v; S.bagCells = 0; S.carriedCells = 0; pasteOnMap();
-  sfx.cash(); floatAt(new THREE.Vector3(HUT.tableX, 2.1, HUT.tableZ), '+' + fmtMoney(v), 'big'); toast('Đã dán lên bản đồ: +' + fmtMoney(v)); saveSoon();
+  sfx.cash(); floatAt(new THREE.Vector3(HUT.tableX, 2.1, HUT.tableZ), '+' + fmtMoney(v), 'big'); toast('Đã trải lên bản đồ: +' + fmtMoney(v)); saveSoon();
   const tp = project(V3(HUT.tableX, 1.3, HUT.tableZ)), sx = tp.behind ? innerWidth / 2 : clamp(tp.x, 60, innerWidth - 60), sy = tp.behind ? innerHeight * .6 : clamp(tp.y, 110, innerHeight - 110);
   FX.coinsFly(sx, sy, Math.min(14, 5 + Math.floor(Math.log10(v + 1) * 1.6)), i => { sfx.coin(i); FX.pop($('money')); });
   FX.coinBurst(HUT.tableX, 1.25, HUT.tableZ, low ? 16 : 28); FX.sparkle(HUT.tableX, 1.3, HUT.tableZ, 14, true); FX.ring(HUT.tableX, HUT.tableZ + .6, 3.4, .75, 0xffd24a, .6);
@@ -234,14 +234,14 @@ function updateRobot(r, dt) {
 }
 const nearestRobot = (maxD = 3.2) => { let b = null, bd = maxD; for (const r of S.robots) { const d = Math.hypot(r.x - P.x, r.z - P.z); if (d < bd) { bd = d; b = r; } } return b; };
 
-/* =================== kỹ năng: băng dính, máy hút =================== */
+/* =================== kỹ năng: keo, máy hút =================== */
 const tape = { on: false, s: 0, ox: 0, oz: 0, dx: 0, dz: 0, w: 0, len: 0, cd: 0 };
 const vac = { on: false, t: 0, x: 0, z: 0, R: 0, r0: -1, cd: 0 };
 const fwd = () => [-Math.sin(P.yaw), -Math.cos(P.yaw)];
 function fireTape() {
   if (tape.on) return;
-  if (tape.cd > 0) { toast('Băng dính đang hồi: ' + tape.cd.toFixed(1) + ' s'); return; }
-  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); deny(); return; }
+  if (tape.cd > 0) { toast('Cuộn keo đang hồi: ' + tape.cd.toFixed(1) + ' s'); return; }
+  if (roomCells() <= 0) { toast('Giỏ đầy! Về chòi bản đồ trải cỏ đã.'); deny(); return; }
   const [dx, dz] = fwd(); Object.assign(tape, { on: true, s: 0, dx, dz, ox: P.x + dx * 1.0, oz: P.z + dz * 1.0, w: ST.tapeW, len: ST.tapeLen, cd: ST.tapeCd }); sfx.tape(); kick = 1;
   FX.addTrauma(.3); FX.punch(2.5); FX.flash(.08); FX.buzz(30); FX.ring(tape.ox, tape.oz, tape.w * 1.2 + .7, .5, 0xffffff, .2);
 }
@@ -257,13 +257,13 @@ function updateTape(dt) {
     (i, j) => { const x = cellC(i), z = cellC(j), a = along(x, z), c = -(x - ox) * dz + (z - oz) * dx; return a >= s0 && a < tape.s && Math.abs(c) <= hw; },
     roomCells(), id => along(cellC(id % N), cellC((id / N) | 0)));
   if (got) { S.bagCells += got; const m = (s0 + tape.s) / 2, bx = ox + dx * m, bz = oz + dz * m; for (let k = 0; k < 3; k++) FX.crumbs(bx + (Math.random() - .5) * w, bz + (Math.random() - .5) * w, w * .5); if (Math.random() < .3) FX.dust(bx, bz, 1, w * .5); FX.pop($('bag'), 'bump'); }
-  if (tape.s >= tape.len || roomCells() <= 0) { tape.on = false; FX.dust(ox + dx * tape.s, oz + dz * tape.s, 4, w * .5); FX.ring(ox + dx * tape.s, oz + dz * tape.s, w + .6, .4, 0xffffff, .1); if (roomCells() <= 0) toast('Túi đầy!'); }
+  if (tape.s >= tape.len || roomCells() <= 0) { tape.on = false; FX.dust(ox + dx * tape.s, oz + dz * tape.s, 4, w * .5); FX.ring(ox + dx * tape.s, oz + dz * tape.s, w + .6, .4, 0xffffff, .1); if (roomCells() <= 0) toast('Giỏ đầy!'); }
 }
 function fireVac(aim) {
   if (vac.on) return;
   if (vac.cd > 0) { toast('Máy hút đang hồi: ' + vac.cd.toFixed(1) + ' s'); return; }
   if (!aim.ok) { toast('Nhắm xuống mặt đất để hút'); return; }
-  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); deny(); return; }
+  if (roomCells() <= 0) { toast('Giỏ đầy! Về chòi bản đồ trải cỏ đã.'); deny(); return; }
   Object.assign(vac, { on: true, t: 0, x: aim.x, z: aim.z, R: ST.vacR, r0: -1, cd: ST.vacCd }); sfx.vacStart(); kick = 1;
   FX.addTrauma(.35); FX.flash(.1); FX.buzz(45); FX.ring(aim.x, aim.z, ST.vacR * 1.05, 1.3, 0x8fe8ff, .3); FX.ring(aim.x, aim.z, ST.vacR * .5, .8, 0xffffff, .1);
 }
@@ -318,7 +318,7 @@ function updateTools(dt) {
       pvSq.visible = true; pvSq.position.set(p.cx, .03, p.cz); const ps_ = p.size * (1 - .07 * peelProg); pvSq.scale.set(ps_, 1, ps_); sqFill.material.opacity = .16 + .36 * peelProg;
       lineMat.color.setHex(free > 0 ? 0xffffff : 0xff7060);
       if (inp.l && free > 0) {
-        if (roomCells() <= 0) { if (fullToastT <= 0) { toast('Túi đầy! Chạy về chòi bản đồ để dán cỏ.'); deny(); fullToastT = 1.6; } peelProg = 0; }
+        if (roomCells() <= 0) { if (fullToastT <= 0) { toast('Giỏ đầy! Chạy về chòi bản đồ để trải cỏ.'); deny(); fullToastT = 1.6; } peelProg = 0; }
         else {
           peelProg += dt / peelTime(); scratchT -= dt;
           if (scratchT <= 0 && peelProg < 1) { scratchT = .085; FX.crumbs(p.cx, p.cz, p.size); sfx.scratch(peelProg); }
@@ -409,9 +409,9 @@ function pickRobot() {
 /* =================== chọn dụng cụ =================== */
 const SLOTS = [
   { k: 'scrape', icon: () => TOOL_INFO[ST.tool].icon, ok: () => true, name: () => TOOL_INFO[ST.tool].name },
-  { k: 'tape', icon: () => '🧻', ok: () => ST.tapeOwned, name: () => 'Cuộn băng dính' },
-  { k: 'vac', icon: () => '🌀', ok: () => ST.vacOwned, name: () => 'Máy hút bụi' },
-  { k: 'robot', icon: () => '🤖', ok: () => ST.robotOwned > 0, name: () => 'Robot lột cỏ' },
+  { k: 'tape', icon: () => '🧻', ok: () => ST.tapeOwned, name: () => 'Cuộn keo' },
+  { k: 'vac', icon: () => '🌀', ok: () => ST.vacOwned, name: () => 'Máy hút đất' },
+  { k: 'robot', icon: () => '🤖', ok: () => ST.robotOwned > 0, name: () => 'Robot cuộn cỏ' },
 ];
 function setSlot(i) {
   const s = SLOTS[i]; if (!s) return;
@@ -491,9 +491,9 @@ function updateHUD(dt) {
   let pr = '', pulse = false, showR = false;
   const K = k => TOUCH ? '' : `<kbd>${k}</kbd>`;
   const tot = S.bagCells + S.carriedCells, r = nearestRobot();
-  if (nearTable()) { pr = tot ? `${K('E')}Dán lên bản đồ · +${fmtMoney(cellsValue(tot))}` : 'Chòi bản đồ — mang cỏ về đây để bán'; pulse = tot > 0; }
+  if (nearTable()) { pr = tot ? `${K('E')}Trải lên bản đồ · +${fmtMoney(cellsValue(tot))}` : 'Chòi bản đồ — mang cỏ về đây để bán'; pulse = tot > 0; }
   else if (r) { pr = r.binCells ? `${K('E')}Lấy thùng robot (${fmtArea(r.binCells * CELL_AREA)} m²) · ${K('R')}Nhặt robot` : `Robot đang làm việc · ${K('R')}Nhặt robot`; pulse = r.binCells > 0; showR = true; }
-  else if (roomCells() <= 0) pr = '🎒 Túi đầy — chạy về chòi bản đồ!';
+  else if (roomCells() <= 0) pr = '🎒 Giỏ đầy — chạy về chòi bản đồ!';
   const pe = $('prompt'); pe.innerHTML = pr; pe.style.display = pr ? 'block' : 'none';
   if (TOUCH) { $('bE').classList.toggle('pulse', pulse); $('bR').style.display = showR ? 'flex' : 'none'; }
 }
@@ -759,7 +759,7 @@ function update(dt) {
   maskUploadT -= dt; if (maskDirty && maskUploadT <= 0) { maskTex.needsUpdate = true; maskDirty = false; maskUploadT = low ? 0.125 : 0.066; }
   saveAcc += dt; if (saveReq && saveAcc > 3 || saveAcc > 20) { saveAcc = 0; save(); }
   if (!S.won && S.totalCells / (N * N - clearedCells) >= 0.985) {
-    S.won = true; sfx.win(); $('winText').textContent = `Bạn đã lột sạch khu vực thử nghiệm: ${fmtArea(S.totalCells * CELL_AREA)} m² chỉ trong ${S.day} ngày. Trái Đất vẫn còn ${(100 - S.totalCells * CELL_AREA / EARTH * 100).toFixed(10)}% chưa bóc… Hẹn gặp ở bản mở rộng!`; showEl('win', true); save();
+    S.won = true; sfx.win(); $('winText').textContent = `Bạn đã cuộn sạch khu vực thử nghiệm: ${fmtArea(S.totalCells * CELL_AREA)} m² chỉ trong ${S.day} ngày. Trái Đất vẫn còn ${(100 - S.totalCells * CELL_AREA / EARTH * 100).toFixed(10)}% chưa cuộn… Hẹn gặp ở bản mở rộng!`; showEl('win', true); save();
   }
   updateHUD(dt);
 }

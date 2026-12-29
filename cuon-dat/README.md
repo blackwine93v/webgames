@@ -1,7 +1,7 @@
-# Lột Trái Đất (web) — Peel the Earth clone
+# Cuộn Đất (web)
 
-Game tăng dần (incremental) góc nhìn thứ nhất: lột cỏ từng mảnh → đầy túi → chạy về chòi → dán lên bản đồ lấy tiền → nâng cấp
-(dao bơ → dao trét → xẻng cạo sàn → … → lưỡi ủi khổng lồ, băng dính, máy hút bụi, robot tự động).
+Game tăng dần (incremental) góc nhìn thứ nhất: cuộn cỏ từng mảnh → đầy giỏ → chạy về chòi → trải lên bản đồ lấy tiền → nâng cấp
+(thìa gỗ → dao xúc đất → xẻng phẳng → … → máy cuộn khổng lồ, cuộn keo, máy hút đất, robot tự động).
 Toàn bộ đồ họa/âm thanh được tạo bằng code (Three.js + WebAudio), không dùng asset bên ngoài.
 
 ## Chạy
@@ -20,10 +20,10 @@ Toàn bộ đồ họa/âm thanh được tạo bằng code (Three.js + WebAudio
 |---|---|---|
 | Di chuyển | WASD | Cần trái |
 | Nhìn | Chuột | Kéo bên phải |
-| Lột cỏ / dùng kỹ năng | Giữ chuột trái | Giữ nút ⛏️ |
+| Cuộn cỏ / dùng kỹ năng | Giữ chuột trái | Giữ nút ⛏️ |
 | Chạy | Shift | Nút ⚡ |
 | Nhảy | Space | Nút ⤒ |
-| Dán cỏ lên bản đồ / lấy thùng robot | E | Nút 🤚 |
+| Trải cỏ lên bản đồ / lấy thùng robot | E | Nút 🤚 |
 | Nhặt robot | R | Nút ♻️ |
 | Đổi dụng cụ | 1–4 / lăn chuột | Chạm thanh dụng cụ |
 | Cây nâng cấp | Tab hoặc U | Nút 🌳 |
