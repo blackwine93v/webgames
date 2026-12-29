@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2410">
+<link rel="icon" href="data:,">
+<title>Lột Trái Đất — Peel the Earth (web)</title>
+<meta name="claude:search" content="Lột Trái Đất là game tăng dần (incremental) 3D góc nhìn thứ nhất: bạn lột từng mảnh cỏ, mang về chòi bản đồ để bán, rồi nâng cấp dụng cụ, băng dính, máy hút bụi và robot. Chơi bằng WASD và chuột hoặc cần cảm ứng trên điện thoại. Cảnh đồng cỏ có ngày đêm, lấy cảm hứng từ Peel the Earth.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- ===== HUD ===== -->
+<div id="hud" class="hidden">
+  <div id="money">$0</div>
+  <div id="bag"><span class="ico">🎒</span><span id="bagtxt">0 / 0,4 m²</span><div class="bar"><i id="bagbar"></i></div><div id="carried"></div></div>
+  <div id="earth"><span id="earthpct">0%</span><div id="globe"></div></div>
+  <div id="area">Khu vực: <b id="areapct">0%</b></div>
+  <div id="daybox">Ngày <b id="day">1</b> · <span id="clock">08:00</span></div>
+  <div id="toolbar"></div>
+  <div id="cross"></div>
+  <div id="peelring"></div>
+  <div id="prompt"></div>
+  <div id="markers"></div>
+  <div id="floats"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- ===== điều khiển cảm ứng ===== -->
+<div id="touch" class="hidden">
+  <div id="joyzone"></div>
+  <div id="lookzone"></div>
+  <div id="joy"><i></i></div>
+  <div id="tbtns">
+    <button id="bUse" class="big">⛏️<small>LỘT</small></button>
+    <button id="bE" class="mid">🤚<small>E</small></button>
+    <button id="bR" class="mid">♻️<small>Nhặt</small></button>
+    <button id="bJump" class="mid">⤒<small>Nhảy</small></button>
+    <button id="bRun" class="mid">⚡<small>Chạy</small></button>
+  </div>
+  <div id="ttop">
+    <button id="bUpg">🌳</button>
+    <button id="bMap">🗺️</button>
+    <button id="bPause">☰</button>
+  </div>
+</div>
+
+<!-- ===== menu chính / tạm dừng ===== -->
+<div id="menu" class="overlay">
+  <div class="card">
+    <div id="boot">⚠ JavaScript chưa chạy nên game không khởi động được. Nếu bạn mở file từ ứng dụng Tệp (Files) thì đây chỉ là bản xem trước — hãy mở bằng Documents by Readdle hoặc trình duyệt khác.</div>
+    <h1>LỘT TRÁI ĐẤT</h1>
+    <p class="sub">Bạn được “Cục Bản Đồ Chính Xác” thuê để tạo tấm bản đồ chuẩn nhất lịch sử — bằng cách lột chính mặt đất ra, từng mảnh cỏ một. Bắt đầu bằng đôi tay trần, kết thúc bằng… cả hành tinh.</p>
+    <button id="btnStart" class="primary">▶ Bắt đầu</button>
+    <div class="row">
+      <button id="btnFull">⛶ Toàn màn hình</button>
+      <button id="btnReset" class="danger">🗑 Xóa tiến trình</button>
+    </div>
+    <div class="help desktop-only">
+      <b>WASD</b> di chuyển · <b>Chuột</b> nhìn · <b>Giữ chuột trái</b> lột cỏ · <b>Shift</b> chạy · <b>Space</b> nhảy<br>
+      <b>E</b> dán cỏ lên bản đồ / lấy thùng robot · <b>R</b> nhặt robot · <b>1-4</b> đổi dụng cụ / kỹ năng<br>
+      <b>Tab</b> hoặc <b>U</b> cây nâng cấp · <b>M</b> bản đồ · <b>N</b> tắt/bật âm · <b>Esc</b> tạm dừng
+    </div>
+    <div class="help touch-only">
+      <b>Cần trái</b> di chuyển · <b>Kéo bên phải</b> để nhìn · <b>Giữ nút ⛏️</b> lột cỏ<br>
+      <b>🤚</b> dán cỏ lên bản đồ / lấy thùng robot · <b>♻️</b> nhặt robot · <b>🌳</b> nâng cấp · <b>🗺️</b> bản đồ<br>
+      Nên xoay ngang điện thoại.
+    </div>
+    <div class="loop">Vòng lặp: lột cỏ → đầy túi → chạy về chòi → dán lên bản đồ lấy tiền → nâng cấp.</div>
+  </div>
+</div>
+
+<script>
+(function(){var shown=0;function show(m){var b=document.getElementById('boot');if(!b)return;b.style.display='block';b.textContent='⚠ Lỗi: '+m+' — hãy chụp màn hình dòng này gửi cho Claude.';shown=1;}
+window.addEventListener('error',function(e){show((e&&e.message)||'không rõ');});
+window.addEventListener('unhandledrejection',function(e){show(String(e&&e.reason));});})();
+</script>
+<!-- ===== cây nâng cấp ===== -->
+<div id="upg" class="overlay hidden">
+  <div id="upgHead"><span id="upgMoney">$0</span><button id="upgClose">✕ Đóng</button></div>
+  <div id="treeView"><div id="tree"></div></div>
+  <div id="info">
+    <div id="infoIcon">🌳</div>
+    <div id="infoText"><b>Chạm vào một nút</b><br><span>Chạm lần nữa (hoặc bấm “Mua”) để nâng cấp.</span></div>
+    <button id="infoBuy" disabled>Mua</button>
+  </div>
+</div>
+
+<!-- ===== bản đồ ===== -->
+<div id="map" class="overlay hidden">
+  <div id="mapWrap"><canvas id="mapCanvas" width="800" height="800"></canvas><div id="mapMarks"></div></div>
+  <div id="mapLegend">🟩 đã dán · 🟫 đã lột, chưa dán · 🔵 bạn · 🏠 chòi · 🤖 robot</div>
+  <button id="mapClose">✕ Đóng</button>
+</div>
+
+<!-- ===== thắng ===== -->
+<div id="win" class="overlay hidden">
+  <div class="card">
+    <h1>🎉 Sạch bong!</h1>
+    <p class="sub" id="winText"></p>
+    <button id="winKeep" class="primary">Chơi tiếp</button>
+  </div>
+</div>
+
+<div id="rotate" class="hidden">📱↻ Hãy xoay ngang điện thoại để chơi tốt hơn</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

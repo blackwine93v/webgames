@@ -1,0 +1,65 @@
+// ===== Âm thanh tổng hợp bằng WebAudio (không dùng file) =====
+let ctx = null, master = null, noiseBuf = null, muted = false;
+let wind = null, windGain = null, cricketGain = null, vacNode = null;
+
+export function audioInit() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // gió nền
+  wind = ctx.createBufferSource(); wind.buffer = noiseBuf; wind.loop = true;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+  windGain = ctx.createGain(); windGain.gain.value = 0.05;
+  wind.connect(lp).connect(windGain).connect(master); wind.start();
+  // dế đêm
+  const osc = ctx.createOscillator(); osc.frequency.value = 4300;
+  const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 22;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 0.5; const bias = ctx.createGain(); bias.gain.value = 0;
+  cricketGain = ctx.createGain(); cricketGain.gain.value = 0;
+  const am = ctx.createGain(); am.gain.value = 0;
+  lfo.connect(lfoG).connect(am.gain); osc.connect(am).connect(cricketGain).connect(master);
+  osc.start(); lfo.start();
+}
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
+export function isMuted() { return muted; }
+export function setNight(n) { if (cricketGain) cricketGain.gain.value = 0.012 * n; }
+
+function noise(dur, f0, f1, gain, q = 1.2, type = 'bandpass', delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.03, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+function tone(freq, dur, type = 'sine', gain = 0.2, delay = 0, f2 = null) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+
+export const sfx = {
+  peel(size = 1) { noise(0.22 + size * 0.03, 700, 3800, 0.35, 1.4); noise(0.12, 200, 90, 0.4, 0.8, 'lowpass'); },
+  cash() { [880, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.28, 'triangle', 0.16, i * 0.07)); noise(0.15, 5000, 6500, 0.08, 2, 'highpass', 0.05); },
+  buy() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'square', 0.07, i * 0.06)); },
+  deny() { tone(160, 0.2, 'sawtooth', 0.12, 0, 100); },
+  tape() { noise(0.55, 400, 2600, 0.3, 1.0); tone(200, 0.3, 'sawtooth', 0.05, 0, 600); },
+  place() { noise(0.12, 300, 100, 0.5, 0.8, 'lowpass'); tone(110, 0.2, 'sine', 0.3, 0, 60); },
+  pick() { tone(400, 0.12, 'triangle', 0.15, 0, 800); },
+  step() { noise(0.09, 1800 + Math.random() * 800, 900, 0.05, 0.6); },
+  jump() { noise(0.12, 500, 900, 0.08, 0.7); },
+  win() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.45, 'triangle', 0.15, i * 0.12)); },
+  vacStart() {
+    if (!ctx) return;
+    const t = ctx.currentTime; const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1800, t + 0.9);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.2); g.gain.setValueAtTime(0.35, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + 1.6);
+    tone(90, 1.4, 'sawtooth', 0.08, 0, 260);
+  },
+};
