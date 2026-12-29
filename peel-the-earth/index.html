@@ -6,7 +6,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b2410">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="description" content="Game tăng dần 3D góc nhìn thứ nhất: lột cỏ, bán bản đồ, nâng cấp dụng cụ và robot.">
+<meta name="apple-mobile-web-app-title" content="Lột Trái Đất">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Lột Trái Đất — Peel the Earth (web)</title>
 <meta name="claude:search" content="Lột Trái Đất là game tăng dần (incremental) 3D góc nhìn thứ nhất: bạn lột từng mảnh cỏ, mang về chòi bản đồ để bán, rồi nâng cấp dụng cụ, băng dính, máy hút bụi và robot. Chơi bằng WASD và chuột hoặc cần cảm ứng trên điện thoại. Cảnh đồng cỏ có ngày đêm, lấy cảm hứng từ Peel the Earth.">
 <link rel="stylesheet" href="style.css">
@@ -59,6 +64,7 @@
     <p class="sub">Bạn được “Cục Bản Đồ Chính Xác” thuê để tạo tấm bản đồ chuẩn nhất lịch sử — bằng cách lột chính mặt đất ra, từng mảnh cỏ một. Bắt đầu bằng đôi tay trần, kết thúc bằng… cả hành tinh.</p>
     <button id="btnStart" class="primary">▶ Bắt đầu</button>
     <div class="row">
+      <button id="btnSet">⚙ Cài đặt</button>
       <button id="btnFull">⛶ Toàn màn hình</button>
       <button id="btnReset" class="danger">🗑 Xóa tiến trình</button>
     </div>
@@ -89,6 +95,21 @@ window.addEventListener('unhandledrejection',function(e){show(String(e&&e.reason
     <div id="infoIcon">🌳</div>
     <div id="infoText"><b>Chạm vào một nút</b><br><span>Chạm lần nữa (hoặc bấm “Mua”) để nâng cấp.</span></div>
     <button id="infoBuy" disabled>Mua</button>
+  </div>
+</div>
+
+<!-- ===== cài đặt ===== -->
+<div id="settings" class="overlay hidden" role="dialog" aria-label="Cài đặt">
+  <div class="card">
+    <h1 class="small">⚙ Cài đặt</h1>
+    <div class="setrow"><label for="setVol">Âm lượng</label><input id="setVol" type="range" min="0" max="100" step="5"><b id="setVolV">80%</b></div>
+    <div class="setrow"><label for="setMute">Tắt âm</label><input id="setMute" type="checkbox"></div>
+    <div class="setrow"><label for="setSens">Độ nhạy khi nhìn</label><input id="setSens" type="range" min="40" max="200" step="10"><b id="setSensV">100%</b></div>
+    <div class="setrow"><label for="setInv">Đảo trục dọc (nhìn lên/xuống)</label><input id="setInv" type="checkbox"></div>
+    <div class="setrow"><label for="setRM">Giảm chuyển động<small>Tắt rung màn hình, chớp sáng, giật góc nhìn, lắc đầu khi chạy</small></label><input id="setRM" type="checkbox"></div>
+    <div class="setrow"><label for="setQual">Chất lượng đồ họa</label><select id="setQual"><option value="auto">Tự động</option><option value="low">Thấp (tiết kiệm pin)</option><option value="high">Cao</option></select></div>
+    <div id="setNote" class="note"></div>
+    <button id="setClose" class="primary">Xong</button>
   </div>
 </div>
 

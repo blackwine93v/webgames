@@ -2,7 +2,7 @@
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createFx({ THREE, scene, camera, W, low, TOUCH, sfx }) {
+export function createFx({ THREE, scene, camera, W, low, TOUCH, sfx, reduced = () => false }) {
   const $ = id => document.getElementById(id);
 
   /* ---------------- hệ hạt (điểm tròn mềm, kích thước + độ mờ riêng) ---------------- */
@@ -66,10 +66,10 @@ export function createFx({ THREE, scene, camera, W, low, TOUCH, sfx }) {
   /* ---------------- rung màn hình / FOV / flash / quang sai ---------------- */
   let trauma = 0, punchV = 0, flashV = 0, aberV = 0, fovCur = 72, sprintS = 0, tt = 0, vacS = 0;
   const shake = { rx: 0, ry: 0, rz: 0, py: 0 };
-  const addTrauma = a => { trauma = Math.min(1, trauma + a); };
-  const punch = d => { punchV = clamp(punchV + d, -8, 8); };
-  const flash = a => { flashV = Math.min(.55, flashV + a); };
-  const aber = a => { aberV = Math.min(.02, aberV + a); };
+  const addTrauma = a => { if (!reduced()) trauma = Math.min(1, trauma + a); };
+  const punch = d => { if (!reduced()) punchV = clamp(punchV + d, -8, 8); };
+  const flash = a => { if (!reduced()) flashV = Math.min(.55, flashV + a); };
+  const aber = a => { if (!reduced()) aberV = Math.min(.02, aberV + a); };
   function buzz(p) { if (TOUCH && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* bỏ qua */ } } }
 
   /* ---------------- combo ---------------- */
@@ -157,6 +157,7 @@ export function createFx({ THREE, scene, camera, W, low, TOUCH, sfx }) {
     }
   }
   function confetti(x, y, n = 18) {
+    if (reduced()) n = 6;
     const host = $('fxTop'), cols = ['#ffd24a', '#7fe05a', '#5ac8ff', '#ff7a6a', '#fff'];
     for (let i = 0; i < n; i++) {
       const c = document.createElement('i'); c.className = 'cf'; c.style.background = cols[i % cols.length]; host.appendChild(c);
@@ -193,7 +194,8 @@ export function createFx({ THREE, scene, camera, W, low, TOUCH, sfx }) {
     shake.rz = (Math.sin(tt * 29 + 2) + Math.sin(tt * 71)) * .5 * .06 * sh;
     shake.py = Math.sin(tt * 53) * .035 * sh;
     punchV *= Math.exp(-dt * 8); flashV *= Math.exp(-dt * 5); aberV *= Math.exp(-dt * 6);
-    sprintS += (ctx.sprint - sprintS) * Math.min(1, dt * 5); vacS += ((ctx.vac ? 1 : 0) - vacS) * Math.min(1, dt * 8);
+    const rm = reduced();
+    sprintS += ((rm ? 0 : ctx.sprint) - sprintS) * Math.min(1, dt * 5); vacS += ((ctx.vac && !rm ? 1 : 0) - vacS) * Math.min(1, dt * 8);
     const target = 72 + sprintS * 6 + punchV - vacS * 3.5;
     fovCur += (target - fovCur) * Math.min(1, dt * 14);
     if (Math.abs(camera.fov - fovCur) > .02) { camera.fov = fovCur; camera.updateProjectionMatrix(); }

@@ -1,0 +1,19 @@
+{
+  "name": "Lột Trái Đất",
+  "short_name": "Lột Trái Đất",
+  "description": "Game tăng dần 3D góc nhìn thứ nhất: lột cỏ, bán bản đồ, nâng cấp dụng cụ và robot.",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#10150a",
+  "theme_color": "#1b2410",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

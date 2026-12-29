@@ -1,12 +1,13 @@
 // ===== Âm thanh tổng hợp bằng WebAudio (không dùng file) =====
 let ctx = null, master = null, noiseBuf = null, muted = false;
+let volume = 0.8;
 let wind = null, windGain = null, cricketGain = null, cricketOsc = null, cricketAm = null, nextChirp = 0, vacNode = null;
 
 export function audioInit() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : volume; master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // gió nền: tiếng ồn nâu (trầm) + gợn chậm, không lặp ngắn
@@ -34,7 +35,8 @@ function chirp() {
   }
   nextChirp = t + n * 0.085 + 0.7 + Math.random() * 2.2;
 }
-export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : volume; }
+export function setVolume(v) { volume = Math.max(0, Math.min(1, v)); if (master) master.gain.value = muted ? 0 : volume; }
 export function isMuted() { return muted; }
 export function setNight(n) {
   if (!cricketGain) return;

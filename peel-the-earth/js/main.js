@@ -1,7 +1,7 @@
 // ===== LỘT TRÁI ĐẤT (web) — gameplay, UI, điều khiển =====
 import { createWorld, BOXES, HUT, groundY } from './world.js';
 import { WORLD, CELL, N, CELL_AREA, PRICE, EARTH, UPG, TOOL_INFO, stats, fmtMoney, fmtArea } from './config.js';
-import { audioInit, sfx, setMuted, isMuted, setNight } from './audio.js';
+import { audioInit, sfx, setMuted, setVolume, isMuted, setNight } from './audio.js';
 import { createFx } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -9,12 +9,26 @@ const Q = new URLSearchParams(location.search);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TOUCH = Q.get('touch') === '1' || (Q.get('touch') !== '0' && (matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iPhone|iPad/.test(navigator.userAgent))));
 if (TOUCH) document.body.classList.add('touch');
-const qual = Q.get('q') || (TOUCH ? 'low' : 'high');
+/* ---- cài đặt người chơi (lưu riêng, không bị xóa khi "Xóa tiến trình") ---- */
+const SET_KEY = 'peel-the-earth-settings-v1';
+const SETTINGS = { vol: 80, sens: 100, invertY: false, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', muted: false };
+try {
+  const d = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {};
+  if (Number.isFinite(+d.vol)) SETTINGS.vol = clamp(Math.round(+d.vol), 0, 100);
+  if (Number.isFinite(+d.sens)) SETTINGS.sens = clamp(Math.round(+d.sens), 40, 200);
+  if (typeof d.invertY === 'boolean') SETTINGS.invertY = d.invertY;
+  if (typeof d.reduceMotion === 'boolean') SETTINGS.reduceMotion = d.reduceMotion;
+  if (typeof d.muted === 'boolean') SETTINGS.muted = d.muted;
+  if (['auto', 'low', 'high'].includes(d.quality)) SETTINGS.quality = d.quality;
+} catch (e) { /* dùng mặc định */ }
+const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { /* bỏ qua */ } };
+const qual = Q.get('q') || (SETTINGS.quality !== 'auto' ? SETTINGS.quality : (TOUCH ? 'low' : 'high'));
 const low = qual === 'low';
 const W = createWorld({ low, grassCount: low ? 70000 : 190000, GR: low ? 16 : 22, dpr: Math.min(devicePixelRatio || 1, low ? 1.25 : 1.5), aa: !low });
 const { THREE, scene, camera, mask, maskTex, U } = W;
 const canvas = $('gl');
-const FX = createFx({ THREE, scene, camera, W, low, TOUCH, sfx });
+const FX = createFx({ THREE, scene, camera, W, low, TOUCH, sfx, reduced: () => SETTINGS.reduceMotion });
+setVolume(SETTINGS.vol / 100); setMuted(SETTINGS.muted);
 W.setScale(low ? 0.85 : 1);
 const lookQ = { x: 0, y: 0 };            // phần kéo nhìn (cảm ứng) chờ được làm mượt
 const deny = () => { sfx.deny(); FX.addTrauma(.07); FX.aber(.004); FX.buzz(30); };
@@ -367,9 +381,9 @@ function movePlayer(dt) {
   P.gy += (groundY(P.x, P.z) - P.gy) * Math.min(1, dt * 12);
   P.sprint = running && moved > 0.001 && P.jy === 0 ? 1 : 0;
   if (moved > 0.001 && P.jy === 0) { P.bob += moved * 5.5; P.stepT += moved; if (P.stepT > 1.9) { P.stepT = 0; sfx.step(); if (running) FX.steps(P.x + Math.sin(P.yaw) * .5, P.z + Math.cos(P.yaw) * .5, true); } }
-  const sh = FX.shake, bobAmp = running ? 0.055 : 0.035;
+  const sh = FX.shake, rm = SETTINGS.reduceMotion, bobAmp = rm ? 0.006 : running ? 0.055 : 0.035;
   camera.position.set(P.x, P.gy + 1.65 + P.jy + Math.sin(P.bob) * bobAmp - P.dip + sh.py, P.z);
-  camera.rotation.set(P.pitch + sh.rx, P.yaw + sh.ry, sh.rz + Math.cos(P.bob * .5) * (running ? .006 : .003) * (moved > 0.001 ? 1 : 0));
+  camera.rotation.set(P.pitch + sh.rx, P.yaw + sh.ry, sh.rz + (rm ? 0 : Math.cos(P.bob * .5) * (running ? .006 : .003) * (moved > 0.001 ? 1 : 0)));
 }
 function jump() { if (mode === 'play' && P.jy === 0) { P.vy = 5.4; sfx.jump(); FX.dust(P.x, P.z, 3, .4, .06, .9); FX.punch(1.2); } }
 
@@ -453,7 +467,11 @@ function updateHUD(dt) {
   dispMoney += (S.money - dispMoney) * Math.min(1, dt * 8); if (Math.abs(S.money - dispMoney) < 1) dispMoney = S.money;
   const mt = fmtMoney(Math.round(dispMoney)); if (mt !== moneyTxt) { moneyTxt = mt; $('money').childNodes[0].nodeValue = mt; }
   // phần động — mỗi frame
-  for (const f of floats) { f.t += dt; const p = project(f.pos); f.el.style.left = p.x + 'px'; f.el.style.top = p.y + 'px'; f.el.style.display = p.behind ? 'none' : ''; }
+  for (let i = floats.length - 1; i >= 0; i--) {                 // dọn chữ bay đã hết hạn (trước đây mảng này phình mãi)
+    const f = floats[i]; f.t += dt;
+    if (f.t > 1.8 || !f.el.isConnected) { floats.splice(i, 1); continue; }
+    const p = project(f.pos); f.el.style.left = p.x + 'px'; f.el.style.top = p.y + 'px'; f.el.style.display = p.behind ? 'none' : '';
+  }
   updateMarkers();
   const ring = $('peelring');
   if (slot === 'scrape' && peelProg > 0.01) { ring.style.opacity = .95; ring.style.background = `conic-gradient(#fff ${peelProg * 360}deg, #ffffff22 0)`; } else ring.style.opacity = 0;
@@ -585,6 +603,24 @@ addEventListener('resize', checkOrient);
 
 $('btnStart').addEventListener('click', startGame);
 $('btnFull').addEventListener('click', goFullscreen);
+
+/* ---- màn hình cài đặt ---- */
+let qualChanged = false;
+function applyUiSettings() { document.body.classList.toggle('rm', SETTINGS.reduceMotion); }
+function syncSettingsUi() {
+  $('setVol').value = SETTINGS.vol; $('setVolV').textContent = SETTINGS.vol + '%'; $('setSens').value = SETTINGS.sens; $('setSensV').textContent = SETTINGS.sens + '%';
+  $('setInv').checked = SETTINGS.invertY; $('setRM').checked = SETTINGS.reduceMotion; $('setMute').checked = SETTINGS.muted; $('setQual').value = SETTINGS.quality;
+}
+$('btnSet').addEventListener('click', () => { syncSettingsUi(); qualChanged = false; $('setNote').textContent = ''; showEl('settings', true); });
+$('setVol').addEventListener('input', e => { SETTINGS.vol = +e.target.value; $('setVolV').textContent = SETTINGS.vol + '%'; setVolume(SETTINGS.vol / 100); saveSettings(); });
+$('setVol').addEventListener('change', () => { audioInit(); sfx.coin(2); });
+$('setSens').addEventListener('input', e => { SETTINGS.sens = +e.target.value; $('setSensV').textContent = SETTINGS.sens + '%'; saveSettings(); });
+$('setInv').addEventListener('change', e => { SETTINGS.invertY = e.target.checked; saveSettings(); });
+$('setRM').addEventListener('change', e => { SETTINGS.reduceMotion = e.target.checked; applyUiSettings(); saveSettings(); });
+$('setMute').addEventListener('change', e => { SETTINGS.muted = e.target.checked; setMuted(SETTINGS.muted); saveSettings(); });
+$('setQual').addEventListener('change', e => { SETTINGS.quality = e.target.value; saveSettings(); qualChanged = true; $('setNote').textContent = 'Chất lượng đồ họa sẽ áp dụng khi bấm Xong (trang tải lại, tiến trình được lưu).'; });
+$('setClose').addEventListener('click', () => { showEl('settings', false); if (qualChanged) { save(); location.reload(); } });
+applyUiSettings();
 let resetArm = 0;
 $('btnReset').addEventListener('click', () => {
   if (!resetArm) { $('btnReset').textContent = '⚠ Bấm lần nữa để xác nhận xóa'; resetArm = setTimeout(() => { resetArm = 0; $('btnReset').textContent = '🗑 Xóa tiến trình'; }, 4000); return; }
@@ -605,7 +641,7 @@ addEventListener('keydown', e => {
     else if (e.code.startsWith('Digit')) setSlot(+e.code.slice(5) - 1);
     else if (e.code === 'Tab' || e.code === 'KeyU') openUpg();
     else if (e.code === 'KeyM') openMap();
-    else if (e.code === 'KeyN') { setMuted(!isMuted()); toast(isMuted() ? '🔇 Tắt âm' : '🔊 Bật âm'); }
+    else if (e.code === 'KeyN') { setMuted(!isMuted()); SETTINGS.muted = isMuted(); saveSettings(); toast(isMuted() ? '🔇 Tắt âm' : '🔊 Bật âm'); }
     else if (e.code === 'Escape') pause();
   } else if (mode === 'ui') {
     if (e.code === 'Tab' || e.code === 'KeyU' || e.code === 'Escape' || e.code === 'KeyM') closeUi();
@@ -618,7 +654,7 @@ addEventListener('mousedown', e => { if (mode === 'play' && !TOUCH && e.button =
 addEventListener('mouseup', e => { if (e.button === 0) inp.l = false; });
 addEventListener('mousemove', e => {
   if (mode !== 'play' || TOUCH || !document.pointerLockElement) return;
-  P.yaw -= e.movementX * 0.0022; P.pitch = clamp(P.pitch - e.movementY * 0.0022, -1.5, 1.5);
+  const k = 0.0022 * SETTINGS.sens / 100; P.yaw -= e.movementX * k; P.pitch = clamp(P.pitch - e.movementY * k * (SETTINGS.invertY ? -1 : 1), -1.5, 1.5);
 });
 addEventListener('wheel', e => { if (mode !== 'play' || TOUCH) return; const avail = SLOTS.map((s, i) => s.ok() ? i : -1).filter(i => i >= 0); const cur = avail.indexOf(SLOTS.findIndex(s => s.k === slot)); setSlot(avail[(cur + (e.deltaY > 0 ? 1 : -1) + avail.length) % avail.length]); }, { passive: true });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && !TOUCH && !window.__noLockPause) pause(); });
@@ -639,7 +675,7 @@ if (TOUCH) {
   jz.addEventListener('pointerup', jend); jz.addEventListener('pointercancel', jend);
   const lz = $('lookzone'); let lid = null, lp = null;
   lz.addEventListener('pointerdown', e => { if (lid !== null) return; e.preventDefault(); lz.setPointerCapture(e.pointerId); lid = e.pointerId; lp = { x: e.clientX, y: e.clientY }; });
-  lz.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; e.preventDefault(); lookQ.x += (e.clientX - lp.x) * 0.0052; lookQ.y += (e.clientY - lp.y) * 0.0052; lp = { x: e.clientX, y: e.clientY }; });
+  lz.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; e.preventDefault(); const k = 0.0052 * SETTINGS.sens / 100; lookQ.x += (e.clientX - lp.x) * k; lookQ.y += (e.clientY - lp.y) * k * (SETTINGS.invertY ? -1 : 1); lp = { x: e.clientX, y: e.clientY }; });
   const lend = e => { if (e.pointerId === lid) lid = null; };
   lz.addEventListener('pointerup', lend); lz.addEventListener('pointercancel', lend);
   const hold = (id, on, off) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); on(b); }); const up = e => { off(b); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); };
@@ -666,16 +702,39 @@ function save() {
     if (s.length > 4.6e6) { data.mask = null; localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } else localStorage.setItem(SAVE_KEY, s);
   } catch (e) { console.warn('Không lưu được:', e); }
 }
+const sane = (n, lo, hi, d) => { n = Number(n); return Number.isFinite(n) ? clamp(n, lo, hi) : d; };
+// kiểm tra mặt nạ nén RLE: giá trị 0..3, độ dài dương, tổng đúng bằng N*N — sai thì bỏ cả mặt nạ
+function validRle(o) {
+  if (!Array.isArray(o) || o.length < 2 || o.length % 2) return false;
+  let sum = 0; for (let k = 0; k < o.length; k += 2) { const v = o[k], c = o[k + 1]; if (!Number.isInteger(v) || v < 0 || v > 3 || !Number.isInteger(c) || c < 1) return false; sum += c; if (sum > N * N) return false; }
+  return sum === N * N;
+}
 function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
+  if (!raw) return false;
   try {
-    const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
-    const d = JSON.parse(raw); if (!d || d.v !== 1) return false;
-    S.money = d.money || 0; S.lv = d.lv || {}; S.bagCells = d.bag || 0; S.carriedCells = d.car || 0; S.tod = d.tod ?? .32; S.day = d.day || 1; S.won = !!d.won;
-    ST = stats(S.lv);
-    if (d.mask) { unrle(d.mask, mask); S.totalCells = d.total || 0; clearedCells = 0; for (let i = 0; i < mask.length; i++) if (mask[i] === 3) clearedCells++; }
-    for (const r of d.robots || []) { const o = addRobot(r.x, r.z, r.b); o.hx = r.hx ?? r.x; o.hz = r.hz ?? r.z; }
+    const d = JSON.parse(raw); if (!d || typeof d !== 'object' || d.v !== 1) throw new Error('save không hợp lệ hoặc khác phiên bản');
+    const lv = {}; for (const u of UPG) { const v = Math.floor(sane(d.lv && d.lv[u.id], 0, u.max, 0)); if (v) lv[u.id] = v; }
+    S.lv = lv; ST = stats(S.lv);
+    S.money = Math.floor(sane(d.money, 0, 1e18, 0)); S.tod = sane(d.tod, 0, 0.9999, .32); S.day = Math.floor(sane(d.day, 1, 1e6, 1)); S.won = !!d.won;
+    S.bagCells = Math.floor(sane(d.bag, 0, Math.round(ST.bagCap / CELL_AREA), 0)); S.carriedCells = Math.floor(sane(d.car, 0, 1e7, 0));
+    if (validRle(d.mask)) {
+      unrle(d.mask, mask); clearedCells = 0; S.totalCells = 0;
+      for (let i = 0; i < mask.length; i++) { const v = mask[i]; if (v === 3) clearedCells++; else if (v) S.totalCells++; }
+    } else { S.totalCells = 0; if (d.mask) { try { localStorage.setItem(SAVE_KEY + '-backup', raw); } catch (e2) { /* bỏ qua */ } } }
+    const lim = WORLD / 2 - 1.5;
+    for (const r of Array.isArray(d.robots) ? d.robots.slice(0, 8) : []) {
+      if (!r || !Number.isFinite(+r.x) || !Number.isFinite(+r.z)) continue;
+      const x = clamp(+r.x, -lim, lim), z = clamp(+r.z, -lim, lim), o = addRobot(x, z, Math.floor(sane(r.b, 0, robotBinCap(), 0)));
+      o.hx = sane(r.hx, -lim, lim, x); o.hz = sane(r.hz, -lim, lim, z);
+    }
     return true;
-  } catch (e) { console.warn('Lỗi tải save', e); return false; }
+  } catch (e) {
+    console.warn('Save lỗi, bỏ qua và giữ bản sao lưu:', e);
+    try { localStorage.setItem(SAVE_KEY + '-backup', raw); } catch (e2) { /* hết dung lượng: bỏ qua */ }
+    return false;
+  }
 }
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (mode === 'play') pause(); } });
@@ -728,5 +787,8 @@ setInterval(() => { if (mode === 'play') save(); }, 30000);
 requestAnimationFrame(loop);
 { const b = $('boot'); if (b) b.style.display = 'none'; }
 
+// cài như ứng dụng + chạy offline (chỉ khi mở qua http/https)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+
 // tiện cho gỡ lỗi
-window.__game = { step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, FX, fireVac, fireTape, lookQ, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };
+window.__game = { step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, FX, get floats() { return floats; }, mapMarks, interact, pickRobot, jump, save, fireVac, fireTape, lookQ, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };
