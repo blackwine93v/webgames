@@ -200,7 +200,46 @@ function pickHeading(r) {
   }
   r.ang = bestA; r.timer = 2 + Math.random() * 3; r.idle = 0;
 }
+/* ---- điều hướng quanh kho: đi vòng theo góc chòi thay vì húc tường ---- */
+const NAV_M = 1.0;                                        // lề an toàn quanh chòi
+const NAV_R = 0.35;                                       // bán kính robot khi kiểm tra tầm nhìn
+const RB = [HUT_BLOCK[0] - NAV_R, HUT_BLOCK[1] + NAV_R, HUT_BLOCK[2] - NAV_R, HUT_BLOCK[3] + NAV_R];
+const NAV_C = [[HUT_BLOCK[0] - NAV_M, HUT_BLOCK[2] - NAV_M], [HUT_BLOCK[1] + NAV_M, HUT_BLOCK[2] - NAV_M], [HUT_BLOCK[1] + NAV_M, HUT_BLOCK[3] + NAV_M], [HUT_BLOCK[0] - NAV_M, HUT_BLOCK[3] + NAV_M]];
+function segHitsHut(ax, az, bx, bz) {                     // đoạn thẳng có cắt vùng cấm (Liang–Barsky)
+  const dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, ax - RB[0] - .001], [dx, RB[1] - ax - .001], [-dz, az - RB[2] - .001], [dz, RB[3] - az - .001]]) {
+    if (p === 0) { if (q < 0) return false; }
+    else { const t = q / p; if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } }
+  }
+  return t0 < t1;
+}
+function navWaypoint(sx, sz, tx, tz) {                    // trả về điểm kế tiếp cần đi tới
+  if (sx > RB[0] && sx < RB[1] && sz > RB[2] && sz < RB[3]) {  // đang sát tường (trong lề): lùi ra khỏi lề trước
+    const d = [sx - RB[0], RB[1] - sx, sz - RB[2], RB[3] - sz], i = d.indexOf(Math.min(...d)), e = .08;
+    return i === 0 ? [RB[0] - e, sz] : i === 1 ? [RB[1] + e, sz] : i === 2 ? [sx, RB[2] - e] : [sx, RB[3] + e];
+  }
+  if (!segHitsHut(sx, sz, tx, tz)) return [tx, tz];
+  const pts = [[sx, sz], ...NAV_C, [tx, tz]], n = pts.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+  dist[0] = 0;
+  for (let it = 0; it < n; it++) {
+    let u = -1; for (let i = 0; i < n; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0 || dist[u] === Infinity) break; done[u] = true;
+    for (let v = 0; v < n; v++) {
+      if (done[v] || segHitsHut(pts[u][0], pts[u][1], pts[v][0], pts[v][1])) continue;
+      const d = dist[u] + Math.hypot(pts[u][0] - pts[v][0], pts[u][1] - pts[v][1]); if (d < dist[v]) { dist[v] = d; prev[v] = u; }
+    }
+  }
+  if (prev[n - 1] < 0) return [tx, tz];
+  let k = n - 1; while (prev[k] > 0) k = prev[k];
+  return pts[k];
+}
+function ejectFromHut(r) {                                // robot lỡ nằm trong chòi: đẩy ra cạnh gần nhất
+  if (!inHut(r.x, r.z)) return;
+  const d = [r.x - HUT_BLOCK[0], HUT_BLOCK[1] - r.x, r.z - HUT_BLOCK[2], HUT_BLOCK[3] - r.z], m = Math.min(...d), i = d.indexOf(m);
+  if (i === 0) r.x = HUT_BLOCK[0] - .5; else if (i === 1) r.x = HUT_BLOCK[1] + .5; else if (i === 2) r.z = HUT_BLOCK[2] - .5; else r.z = HUT_BLOCK[3] + .5;
+}
 function steerTo(r, tx, tz, sp, dt) {
+  [tx, tz] = navWaypoint(r.x, r.z, tx, tz);
   let a = Math.atan2(tx - r.x, tz - r.z);
   for (const off of [0, .6, -.6, 1.2, -1.2, 1.8, -1.8]) {
     const aa = a + off, nx = r.x + Math.sin(aa) * sp * dt * 4, nz = r.z + Math.cos(aa) * sp * dt * 4;
@@ -210,6 +249,11 @@ function steerTo(r, tx, tz, sp, dt) {
 }
 function updateRobot(r, dt) {
   const cap = robotBinCap();
+  ejectFromHut(r);
+  if (r.state === 'toHut' || r.state === 'back') {         // chống kẹt: quá lâu mà chưa tới thì đưa về cửa kho
+    r.navT = (r.navT || 0) + dt;
+    if (r.navT > 45) { r.navT = 0; r.x = 0; r.z = 3; }
+  } else r.navT = 0;
   if (r.state === 'full') { /* chờ người lấy thùng */ }
   else if (r.state === 'toHut') {
     steerTo(r, 0, 0.8, ST.robotSpeed * 2.4, dt);

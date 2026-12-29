@@ -1,5 +1,5 @@
 // Service worker: chạy offline sau lần mở đầu tiên. Ưu tiên mạng (luôn có bản mới khi online), rơi về cache khi mất mạng.
-const VERSION = 'cuon-dat-2026-12-29-3';
+const VERSION = 'cuon-dat-2026-12-29-4';
 const ASSETS = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/world.js', 'js/audio.js', 'js/config.js', 'js/fx.js', 'js/hand.js',
   'vendor/three.module.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
