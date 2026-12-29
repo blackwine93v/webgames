@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#10150a;color:#fff;
 
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;z-index:5;pointer-events:none;text-shadow:0 2px 0 #000,0 0 6px #000a}
-#money{position:absolute;left:calc(16px + var(--safe-l));top:calc(10px + var(--safe-t));font-size:34px;font-weight:800;letter-spacing:.5px;color:#fff}
+#money{will-change:transform;transform-origin:left center;position:absolute;left:calc(16px + var(--safe-l));top:calc(10px + var(--safe-t));font-size:34px;font-weight:800;letter-spacing:.5px;color:#fff}
 #bag{position:absolute;left:calc(16px + var(--safe-l));top:calc(54px + var(--safe-t));font-size:15px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:260px}
 #bag .bar{width:100%;height:6px;background:#0008;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #000a}
 #bag .bar i{display:block;height:100%;width:0;background:#7fd13b}
@@ -67,7 +67,7 @@ body.touch .desktop-only{display:none}
 /* ---------- cây nâng cấp ---------- */
 #upg{flex-direction:column;justify-content:flex-start;align-items:stretch;background:radial-gradient(ellipse at center,#3b3a33f2,#23221dfa)}
 #upgHead{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + var(--safe-t)) calc(16px + var(--safe-r)) 6px calc(16px + var(--safe-l))}
-#upgMoney{font-size:28px;font-weight:800;color:var(--gold)}
+#upgMoney{position:relative;font-size:28px;font-weight:800;color:var(--gold)}
 #treeView{position:relative;flex:1;overflow:hidden;cursor:grab;touch-action:none}
 #tree{position:absolute;left:50%;top:50%;width:0;height:0}
 #tree svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -135,3 +135,46 @@ body.touch #area{display:none}
 }
 
 #boot{display:block;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#5a1d14;border:2px solid #ff8a70;font-size:13px;line-height:1.45;text-align:left}
+
+/* ---------- hiệu ứng phản hồi (juice) ---------- */
+#fxTop{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
+#fxTop .cf,#floats .cf{position:absolute;left:0;top:0;width:9px;height:9px;border-radius:2px;will-change:transform}
+#floats .coin{position:absolute;left:0;top:0;font-size:24px;line-height:1;will-change:transform;text-shadow:0 2px 0 #0008;font-style:normal}
+#money.pop{animation:moneyPop .32s cubic-bezier(.2,1.6,.4,1)}
+@keyframes moneyPop{0%{transform:scale(1)}35%{transform:scale(1.22);color:#ffe27a}100%{transform:scale(1)}}
+#money .delta,#upgMoney .delta{position:absolute;left:0;top:100%;font-size:17px;font-weight:800;white-space:nowrap;animation:deltaRise 1.2s ease-out forwards;pointer-events:none}
+#upgMoney .delta{top:90%}
+.delta.up{color:#9dff5a}.delta.down{color:#ff7a6a}
+@keyframes deltaRise{0%{opacity:0;transform:translateY(-6px) scale(.8)}15%{opacity:1;transform:translateY(0) scale(1.1)}100%{opacity:0;transform:translateY(26px) scale(1)}}
+#bag.bump{animation:bagBump .22s ease-out}
+@keyframes bagBump{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
+#bag.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+#bag .bar i{transition:width .22s ease-out,background .2s}
+#bag.full .bar{animation:fullBlink .5s infinite alternate}
+@keyframes fullBlink{from{box-shadow:0 0 0 1px #000a}to{box-shadow:0 0 10px 2px #ff5a4a,0 0 0 1px #000a}}
+#cross{transition:transform .08s}
+#cross.hit{animation:crossHit .24s ease-out}
+@keyframes crossHit{0%{transform:scale(3.2);background:#ffe27a}100%{transform:scale(1);background:#fff}}
+#combo{position:absolute;left:50%;top:calc(50% + 46px);transform:translateX(-50%);font-size:30px;font-weight:900;font-style:italic;color:#fff;opacity:0;letter-spacing:1px;text-shadow:0 3px 0 #000,0 0 14px #0009}
+#combo.show{opacity:1;animation:comboPop .22s cubic-bezier(.2,1.8,.4,1)}
+#combo.c1{color:#ffe27a;font-size:36px}#combo.c2{color:#ffb347;font-size:42px}#combo.c3{color:#ff7a4a;font-size:48px}#combo.c4{color:#ff4aa0;font-size:54px}
+@keyframes comboPop{0%{transform:translateX(-50%) scale(1.8)}100%{transform:translateX(-50%) scale(1)}}
+#floats .fl{animation:rise 1.2s cubic-bezier(.2,.8,.3,1) forwards;text-shadow:0 2px 0 #000,0 0 8px #000a}
+#floats .fl.sm{font-size:15px;color:#d8ffa8;animation-duration:.9s}
+#floats .fl.big{font-size:30px;color:#ffe27a}
+@keyframes rise{0%{opacity:0;margin-top:10px;scale:.5}15%{opacity:1;scale:1.25}30%{scale:1}100%{opacity:0;margin-top:-80px}}
+#toast{transform:translateX(-50%) translateY(-12px) scale(.9);transition:opacity .2s,transform .28s cubic-bezier(.2,1.5,.4,1)}
+#toast.show{transform:translateX(-50%) translateY(0) scale(1)}
+.slot{transition:transform .12s,border-color .15s,box-shadow .15s}
+.slot:active{transform:scale(.92)}
+.slot.on{transform:translateY(-3px)}
+#prompt{animation:promptIn .2s ease-out}
+@keyframes promptIn{from{opacity:0;transform:translateX(-50%) translateY(8px)}}
+button{transition:transform .08s,filter .15s}
+button:hover{filter:brightness(1.12)}
+button.primary:hover{filter:brightness(1.08) saturate(1.1)}
+.node.pop{animation:nodePop .45s cubic-bezier(.2,1.8,.4,1)}
+@keyframes nodePop{0%{scale:1}35%{scale:1.35;filter:brightness(1.6)}100%{scale:1}}
+.overlay:not(.hidden) .card{animation:cardIn .28s cubic-bezier(.2,1.2,.4,1)}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.96)}}

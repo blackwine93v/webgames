@@ -2,6 +2,7 @@
 import { createWorld, BOXES, HUT, groundY } from './world.js';
 import { WORLD, CELL, N, CELL_AREA, PRICE, EARTH, UPG, TOOL_INFO, stats, fmtMoney, fmtArea } from './config.js';
 import { audioInit, sfx, setMuted, isMuted, setNight } from './audio.js';
+import { createFx } from './fx.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -13,13 +14,17 @@ const low = qual === 'low';
 const W = createWorld({ low, grassCount: low ? 70000 : 190000, GR: low ? 16 : 22, dpr: Math.min(devicePixelRatio || 1, low ? 1.25 : 1.5), aa: !low });
 const { THREE, scene, camera, mask, maskTex, U } = W;
 const canvas = $('gl');
+const FX = createFx({ THREE, scene, camera, W, low, TOUCH, sfx });
+W.setScale(low ? 0.85 : 1);
+const lookQ = { x: 0, y: 0 };            // phần kéo nhìn (cảm ứng) chờ được làm mượt
+const deny = () => { sfx.deny(); FX.addTrauma(.07); FX.aber(.004); FX.buzz(30); };
 
 /* =================== trạng thái =================== */
 const SAVE_KEY = 'peel-the-earth-web-v1';
 const DAY_LEN = 300;                       // giây / ngày
 const S = { money: 0, lv: {}, bagCells: 0, carriedCells: 0, totalCells: 0, tod: 0.32, day: 1, robots: [], won: false };
 let ST = stats(S.lv);
-const P = { x: 0, z: 5.5, yaw: 0, pitch: -0.32, vy: 0, jy: 0, gy: 0, bob: 0, stepT: 0 };
+const P = { x: 0, z: 5.5, yaw: 0, pitch: -0.32, vy: 0, jy: 0, gy: 0, bob: 0, stepT: 0, vx: 0, vz: 0, dip: 0, sprint: 0 };
 let mode = 'menu';                         // menu | play | ui
 let slot = 'scrape';
 const inp = { l: false, run: false, mx: 0, mz: 0 };
@@ -67,7 +72,12 @@ function patchAt(x, z, size) {
 function doScrape(p) {
   const ci = (p.i0 + p.i1) / 2, cj = (p.j0 + p.j1) / 2;
   const got = peelCells(p.i0, p.j0, p.i1, p.j1, null, roomCells(), id => { const i = id % N - ci, j = ((id / N) | 0) - cj; return i * i + j * j; });
-  if (got) { S.bagCells += got; burst(p.cx, p.cz, Math.min(40, 8 + got / 6), p.size); sfx.peel(p.size); kick = 1; }
+  if (got) {
+    S.bagCells += got; const cmb = FX.comboHit();
+    FX.peelBurst(p.cx, p.cz, p.size, got, cmb); sfx.peel(p.size, cmb); kick = 1;
+    FX.addTrauma(.11 + Math.min(.2, p.size * .16)); FX.punch(1.6 + p.size); FX.aber(.0035); FX.crossHit(); FX.buzz(12); FX.pop($('bag'), 'bump');
+    floatAt(new THREE.Vector3(p.cx, .3, p.cz), '+' + fmtArea(got * CELL_AREA) + ' m²', 'sm');
+  }
   return got;
 }
 function peelDisc(x, z, rad, budget) {
@@ -84,41 +94,17 @@ function pasteOnMap() {
 }
 function depositPlayer() {
   const cells = S.bagCells + S.carriedCells;
-  if (!cells) { toast('Túi trống — hãy đi lột cỏ trước!'); sfx.deny(); return; }
+  if (!cells) { toast('Túi trống — hãy đi lột cỏ trước!'); deny(); return; }
   const v = Math.round(cellsValue(cells));
   S.money += v; S.bagCells = 0; S.carriedCells = 0; pasteOnMap();
-  sfx.cash(); floatAt(new THREE.Vector3(HUT.tableX, 2.1, HUT.tableZ), '+' + fmtMoney(v)); toast('Đã dán lên bản đồ: +' + fmtMoney(v)); saveSoon();
+  sfx.cash(); floatAt(new THREE.Vector3(HUT.tableX, 2.1, HUT.tableZ), '+' + fmtMoney(v), 'big'); toast('Đã dán lên bản đồ: +' + fmtMoney(v)); saveSoon();
+  const tp = project(V3(HUT.tableX, 1.3, HUT.tableZ)), sx = tp.behind ? innerWidth / 2 : clamp(tp.x, 60, innerWidth - 60), sy = tp.behind ? innerHeight * .6 : clamp(tp.y, 110, innerHeight - 110);
+  FX.coinsFly(sx, sy, Math.min(14, 5 + Math.floor(Math.log10(v + 1) * 1.6)), i => { sfx.coin(i); FX.pop($('money')); });
+  FX.coinBurst(HUT.tableX, 1.25, HUT.tableZ, low ? 16 : 28); FX.sparkle(HUT.tableX, 1.3, HUT.tableZ, 14, true); FX.ring(HUT.tableX, HUT.tableZ + .6, 3.4, .75, 0xffd24a, .6);
+  FX.addTrauma(.22); FX.punch(2.6); FX.flash(.16); FX.aber(.006); FX.buzz([20, 30, 45]); FX.deltaText('+' + fmtMoney(v), 'up');
 }
 
-/* =================== hạt (mảnh cỏ bay) =================== */
-const MAXP = 800, pPos = new Float32Array(MAXP * 3), pCol = new Float32Array(MAXP * 3), pVel = new Float32Array(MAXP * 3), pLife = new Float32Array(MAXP), pGrav = new Float32Array(MAXP);
-for (let i = 0; i < MAXP; i++) pPos[i * 3 + 1] = -999;
-let pHead = 0;
-const pGeo = new THREE.BufferGeometry();
-pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
-const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: low ? 0.07 : 0.06, vertexColors: true, transparent: true, depthWrite: false }));
-pts.frustumCulled = false; scene.add(pts);
-function spawnP(x, y, z, vx, vy, vz, r, g, b, life, grav = 9) {
-  const k = pHead; pHead = (pHead + 1) % MAXP;
-  pPos.set([x, y, z], k * 3); pVel.set([vx, vy, vz], k * 3); pCol.set([r, g, b], k * 3); pLife[k] = life; pGrav[k] = grav;
-}
-function burst(x, z, n, size) {
-  for (let i = 0; i < n; i++) {
-    const g = Math.random() < 0.75;
-    spawnP(x + (Math.random() - .5) * size, 0.08, z + (Math.random() - .5) * size, (Math.random() - .5) * 3, 2 + Math.random() * 3, (Math.random() - .5) * 3,
-      g ? 0.25 + Math.random() * .2 : 0.35, g ? 0.45 + Math.random() * .25 : 0.27, g ? 0.1 : 0.17, 0.7 + Math.random() * .5);
-  }
-}
-function updateParticles(dt) {
-  for (let i = 0; i < MAXP; i++) {
-    if (pLife[i] <= 0) continue;
-    pLife[i] -= dt; const k = i * 3;
-    pVel[k + 1] -= pGrav[i] * dt;
-    pPos[k] += pVel[k] * dt; pPos[k + 1] += pVel[k + 1] * dt; pPos[k + 2] += pVel[k + 2] * dt;
-    if (pLife[i] <= 0 || pPos[k + 1] < 0.01) { pLife[i] = 0; pPos[k + 1] = -999; }
-  }
-  pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
-}
+/* =================== hạt / hiệu ứng: xem fx.js =================== */
 
 /* =================== mô hình tay / dụng cụ (góc nhìn thứ nhất) =================== */
 const skin = new THREE.MeshLambertMaterial({ color: 0xe3a98a, emissive: 0x7a5646 });
@@ -142,6 +128,8 @@ function makeRobotMesh() {
   for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, .09, 12), mDarkG); w.rotation.z = Math.PI / 2; w.position.set(s * .3, .13, .05); g.add(w); }
   bx(.62, .04, .1, 0, .08, .42, mSteel, g);                                  // chổi lột phía trước
   bx(.5, .32, .44, 0, .3, -.46, mTeal, g); bx(.54, .04, .48, 0, .48, -.46, new THREE.MeshLambertMaterial({ color: 0x23756f }), g); // thùng
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .3, depthWrite: false }));
+  blob.position.y = .015; blob.scale.set(1, 1, 1.3); blob.renderOrder = 1; g.add(blob);
   g.userData.led = led; return g;
 }
 
@@ -208,7 +196,8 @@ function updateRobot(r, dt) {
     steerTo(r, 0, 0.8, ST.robotSpeed * 2.4, dt);
     if (Math.hypot(r.x - 0, r.z - 0.8) < 0.9) {
       const v = Math.round(cellsValue(r.binCells)); S.money += v; r.binCells = 0; pasteOnMap(); sfx.cash();
-      floatAt(new THREE.Vector3(r.x, 1.2, r.z), '+' + fmtMoney(v)); r.state = 'back'; saveSoon();
+      floatAt(new THREE.Vector3(r.x, 1.2, r.z), '+' + fmtMoney(v), 'big'); r.state = 'back'; saveSoon();
+      FX.coinBurst(r.x, .7, r.z, 14); FX.ring(r.x, r.z, 2, .6, 0xffd24a, .3); FX.deltaText('+' + fmtMoney(v), 'up'); FX.pop($('money')); FX.flash(.05);
     }
   } else if (r.state === 'back') {
     steerTo(r, r.hx, r.hz, ST.robotSpeed * 2.4, dt);
@@ -219,12 +208,13 @@ function updateRobot(r, dt) {
     if (Math.abs(nx) > WORLD / 2 - 1.2 || Math.abs(nz) > WORLD / 2 - 1.2 || inHut(nx, nz)) pickHeading(r);
     else { r.x = nx; r.z = nz; }
     const got = peelDisc(r.x + Math.sin(r.ang) * .35, r.z + Math.cos(r.ang) * .35, .5, cap - r.binCells);
-    if (got) { r.binCells += got; r.idle = 0; if (Math.random() < .25) burst(r.x, r.z, 2, .6); }
+    if (got) { r.binCells += got; r.idle = 0; if (Math.random() < .5) FX.crumbs(r.x + Math.sin(r.ang) * .4, r.z + Math.cos(r.ang) * .4, .5); }
     else { r.idle += dt; if (r.idle > 1.0) pickHeading(r); }
     if (r.binCells >= cap * (ST.robotAuto ? 0.95 : 1) - 0.5) r.state = ST.robotAuto ? 'toHut' : 'full';
   }
   let d = r.ang - r.vis; d = Math.atan2(Math.sin(d), Math.cos(d)); r.vis += d * Math.min(1, dt * 8);
   r.mesh.position.set(r.x, 0.02, r.z); r.mesh.rotation.y = r.vis;
+  if (r.state !== 'full' && Math.random() < dt * 3) FX.dust(r.x - Math.sin(r.ang) * .3, r.z - Math.cos(r.ang) * .3, 1, .2, .06, .5);
   const fill = cap ? r.binCells / cap : 0;
   r.mesh.userData.led.material.color.setRGB(r.state === 'full' ? 1 : fill, r.state === 'full' ? .2 : 1 - fill * .6, .25);
 }
@@ -237,8 +227,9 @@ const fwd = () => [-Math.sin(P.yaw), -Math.cos(P.yaw)];
 function fireTape() {
   if (tape.on) return;
   if (tape.cd > 0) { toast('Băng dính đang hồi: ' + tape.cd.toFixed(1) + ' s'); return; }
-  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); sfx.deny(); return; }
+  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); deny(); return; }
   const [dx, dz] = fwd(); Object.assign(tape, { on: true, s: 0, dx, dz, ox: P.x + dx * 1.0, oz: P.z + dz * 1.0, w: ST.tapeW, len: ST.tapeLen, cd: ST.tapeCd }); sfx.tape(); kick = 1;
+  FX.addTrauma(.3); FX.punch(2.5); FX.flash(.08); FX.buzz(30); FX.ring(tape.ox, tape.oz, tape.w * 1.2 + .7, .5, 0xffffff, .2);
 }
 function updateTape(dt) {
   tape.cd = Math.max(0, tape.cd - dt);
@@ -251,15 +242,16 @@ function updateTape(dt) {
   const got = peelCells(cellOf(Math.min(...xs)), cellOf(Math.min(...zs)), cellOf(Math.max(...xs)), cellOf(Math.max(...zs)),
     (i, j) => { const x = cellC(i), z = cellC(j), a = along(x, z), c = -(x - ox) * dz + (z - oz) * dx; return a >= s0 && a < tape.s && Math.abs(c) <= hw; },
     roomCells(), id => along(cellC(id % N), cellC((id / N) | 0)));
-  if (got) { S.bagCells += got; const m = (s0 + tape.s) / 2; burst(ox + dx * m, oz + dz * m, Math.min(30, 6 + got / 20), w); }
-  if (tape.s >= tape.len || roomCells() <= 0) { tape.on = false; if (roomCells() <= 0) toast('Túi đầy!'); }
+  if (got) { S.bagCells += got; const m = (s0 + tape.s) / 2, bx = ox + dx * m, bz = oz + dz * m; for (let k = 0; k < 3; k++) FX.crumbs(bx + (Math.random() - .5) * w, bz + (Math.random() - .5) * w, w * .5); if (Math.random() < .3) FX.dust(bx, bz, 1, w * .5); FX.pop($('bag'), 'bump'); }
+  if (tape.s >= tape.len || roomCells() <= 0) { tape.on = false; FX.dust(ox + dx * tape.s, oz + dz * tape.s, 4, w * .5); FX.ring(ox + dx * tape.s, oz + dz * tape.s, w + .6, .4, 0xffffff, .1); if (roomCells() <= 0) toast('Túi đầy!'); }
 }
 function fireVac(aim) {
   if (vac.on) return;
   if (vac.cd > 0) { toast('Máy hút đang hồi: ' + vac.cd.toFixed(1) + ' s'); return; }
   if (!aim.ok) { toast('Nhắm xuống mặt đất để hút'); return; }
-  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); sfx.deny(); return; }
+  if (roomCells() <= 0) { toast('Túi đầy! Về chòi bản đồ dán cỏ đã.'); deny(); return; }
   Object.assign(vac, { on: true, t: 0, x: aim.x, z: aim.z, R: ST.vacR, r0: -1, cd: ST.vacCd }); sfx.vacStart(); kick = 1;
+  FX.addTrauma(.35); FX.flash(.1); FX.buzz(45); FX.ring(aim.x, aim.z, ST.vacR * 1.05, 1.3, 0x8fe8ff, .3); FX.ring(aim.x, aim.z, ST.vacR * .5, .8, 0xffffff, .1);
 }
 function updateVac(dt) {
   vac.cd = Math.max(0, vac.cd - dt);
@@ -269,8 +261,8 @@ function updateVac(dt) {
     (i, j) => { const dx = cellC(i) - cx, dz = cellC(j) - cz, d2 = dx * dx + dz * dz; return d2 < r1 * r1 && d2 >= r0 * r0 - 1e-6; },
     roomCells(), id => { const dx = cellC(id % N) - cx, dz = cellC((id / N) | 0) - cz; return dx * dx + dz * dz; });
   vac.r0 = r1; S.bagCells += got;
-  for (let k = 0; k < 14; k++) { const a = Math.random() * 6.28, d = Math.random() * r1; spawnP(cx + Math.cos(a) * d, .1, cz + Math.sin(a) * d, -Math.cos(a) * 4, 3 + Math.random() * 3, -Math.sin(a) * 4, .3, .5, .12, .6, 3); }
-  if (vac.t >= dur || roomCells() <= 0) vac.on = false;
+  FX.suck(cx, cz, Math.max(.6, r1)); FX.addTrauma(dt * 1.4); if (got) FX.pop($('bag'), 'bump');
+  if (vac.t >= dur || roomCells() <= 0) { vac.on = false; FX.dust(cx, cz, 8, vac.R * .5); FX.ring(cx, cz, vac.R * 1.15, .5, 0xffffff, vac.R * .8); FX.punch(-1.2); FX.aber(.004); }
 }
 
 /* =================== xem trước (khung trắng trên mặt đất) =================== */
@@ -297,7 +289,7 @@ function updateAim() {
     if (Math.hypot(hx - P.x, hz - P.z) <= reach && Math.abs(hx) < WORLD / 2 - .5 && Math.abs(hz) < WORLD / 2 - .5) { aim.ok = true; aim.x = hx; aim.z = hz; }
   }
 }
-let peelProg = 0, kick = 0, fullToastT = 0, lPrev = false, curPatch = null;
+let peelProg = 0, kick = 0, fullToastT = 0, lPrev = false, curPatch = null, scratchT = 0;
 const peelTime = () => (0.35 + 0.25 * ST.toolSize) / ST.speedMul;
 
 function updateTools(dt) {
@@ -309,11 +301,15 @@ function updateTools(dt) {
     if (aim.ok) {
       const p = patchAt(aim.x, aim.z, ST.toolSize); curPatch = p;
       const free = countFree(p.i0, p.j0, p.i1, p.j1);
-      pvSq.visible = true; pvSq.position.set(p.cx, .03, p.cz); pvSq.scale.set(p.size, 1, p.size);
+      pvSq.visible = true; pvSq.position.set(p.cx, .03, p.cz); const ps_ = p.size * (1 - .07 * peelProg); pvSq.scale.set(ps_, 1, ps_); sqFill.material.opacity = .16 + .36 * peelProg;
       lineMat.color.setHex(free > 0 ? 0xffffff : 0xff7060);
       if (inp.l && free > 0) {
-        if (roomCells() <= 0) { if (fullToastT <= 0) { toast('Túi đầy! Chạy về chòi bản đồ để dán cỏ.'); sfx.deny(); fullToastT = 1.6; } peelProg = 0; }
-        else { peelProg += dt / peelTime(); if (peelProg >= 1) { peelProg = 0; doScrape(p); } }
+        if (roomCells() <= 0) { if (fullToastT <= 0) { toast('Túi đầy! Chạy về chòi bản đồ để dán cỏ.'); deny(); fullToastT = 1.6; } peelProg = 0; }
+        else {
+          peelProg += dt / peelTime(); scratchT -= dt;
+          if (scratchT <= 0 && peelProg < 1) { scratchT = .085; FX.crumbs(p.cx, p.cz, p.size); sfx.scratch(peelProg); }
+          if (peelProg >= 1) { peelProg = 0; doScrape(p); }
+        }
       } else peelProg = Math.max(0, peelProg - dt * 3);
     } else { curPatch = null; peelProg = Math.max(0, peelProg - dt * 3); }
   } else if (slot === 'tape') {
@@ -327,23 +323,29 @@ function updateTools(dt) {
   } else if (slot === 'robot') {
     if (aim.ok) { pvCir.visible = true; pvCir.position.set(aim.x, .03, aim.z); pvCir.scale.set(.7, 1, .7); lineMat.color.setHex(0xffffff); }
     if (press) {
-      if (S.robots.length >= ST.robotOwned) { toast('Đã đặt hết robot (' + ST.robotOwned + '). Nhặt bớt để đặt chỗ khác.'); sfx.deny(); }
+      if (S.robots.length >= ST.robotOwned) { toast('Đã đặt hết robot (' + ST.robotOwned + '). Nhặt bớt để đặt chỗ khác.'); deny(); }
       else if (!aim.ok) toast('Nhắm xuống mặt đất để đặt robot');
-      else { addRobot(aim.x, aim.z); sfx.place(); burst(aim.x, aim.z, 10, .8); toast('Robot bắt đầu làm việc! Thùng đầy thì lại gần để lấy (E).'); }
+      else { addRobot(aim.x, aim.z); sfx.place(); FX.dust(aim.x, aim.z, 6, .6); FX.sparkle(aim.x, .4, aim.z, 12, false); FX.ring(aim.x, aim.z, 1.6, .5, 0x9dff7a, .2); FX.addTrauma(.12); FX.buzz(20); toast('Robot bắt đầu làm việc! Thùng đầy thì lại gần để lấy (E).'); }
     }
   }
   updateTape(dt); updateVac(dt);
+  const pe = slot === 'scrape' && curPatch && inp.l && peelProg > .02;
+  U.uPeel.value.set(curPatch ? curPatch.cx : 0, curPatch ? curPatch.cz : 0, curPatch ? curPatch.size / 2 + .08 : 0, pe ? peelProg : 0);
 }
 
 /* =================== người chơi =================== */
 function movePlayer(dt) {
+  // nhìn mượt (cảm ứng): tiêu thụ dần phần kéo đã tích lũy
+  if (lookQ.x || lookQ.y) { const k = 1 - Math.exp(-dt * 26), ax = lookQ.x * k, ay = lookQ.y * k; lookQ.x -= ax; lookQ.y -= ay; P.yaw -= ax; P.pitch = clamp(P.pitch - ay, -1.5, 1.5); }
   let mx = inp.mx + ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)), mz = inp.mz + ((keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0));
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
   const running = keys.ShiftLeft || keys.ShiftRight || inp.run;
   const sp = ST.walk * (running ? ST.sprint : 1);
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
-  let vx = (rx * mx - fx * mz) * sp, vz = (rz * mx - fz * mz) * sp;
-  let nx = P.x + vx * dt, nz = P.z + vz * dt;
+  // tăng/giảm tốc mượt thay vì đổi vận tốc tức thì
+  const kv = 1 - Math.exp(-dt * (P.jy > 0 ? 5 : 15));
+  P.vx += ((rx * mx - fx * mz) * sp - P.vx) * kv; P.vz += ((rz * mx - fz * mz) * sp - P.vz) * kv;
+  let nx = P.x + P.vx * dt, nz = P.z + P.vz * dt;
   const lim = WORLD / 2 - 0.6; nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim);
   const R = 0.35;
   for (const [x0, x1, z0, z1] of BOXES) {
@@ -354,14 +356,22 @@ function movePlayer(dt) {
     }
   }
   const moved = Math.hypot(nx - P.x, nz - P.z); P.x = nx; P.z = nz;
-  // nhảy
-  P.vy -= 16 * dt; P.jy += P.vy * dt; if (P.jy < 0) { P.jy = 0; P.vy = 0; }
+  // nhảy + hiệu ứng tiếp đất
+  const air = P.jy > 0 || P.vy > 0;
+  P.vy -= 16 * dt; P.jy += P.vy * dt;
+  if (P.jy < 0) {
+    if (air && P.vy < -2.5) { const imp = -P.vy; P.dip = Math.min(.15, imp * .02); FX.dust(P.x, P.z, 6, .5, .08, 1.4); sfx.land(); FX.addTrauma(.1 + imp * .012); FX.buzz(15); }
+    P.jy = 0; P.vy = 0;
+  }
+  P.dip *= Math.exp(-dt * 9);
   P.gy += (groundY(P.x, P.z) - P.gy) * Math.min(1, dt * 12);
-  if (moved > 0.001 && P.jy === 0) { P.bob += moved * 5.5; P.stepT += moved; if (P.stepT > 1.9) { P.stepT = 0; sfx.step(); } }
-  camera.position.set(P.x, P.gy + 1.65 + P.jy + Math.sin(P.bob) * 0.035, P.z);
-  camera.rotation.set(P.pitch, P.yaw, 0);
+  P.sprint = running && moved > 0.001 && P.jy === 0 ? 1 : 0;
+  if (moved > 0.001 && P.jy === 0) { P.bob += moved * 5.5; P.stepT += moved; if (P.stepT > 1.9) { P.stepT = 0; sfx.step(); if (running) FX.steps(P.x + Math.sin(P.yaw) * .5, P.z + Math.cos(P.yaw) * .5, true); } }
+  const sh = FX.shake, bobAmp = running ? 0.055 : 0.035;
+  camera.position.set(P.x, P.gy + 1.65 + P.jy + Math.sin(P.bob) * bobAmp - P.dip + sh.py, P.z);
+  camera.rotation.set(P.pitch + sh.rx, P.yaw + sh.ry, sh.rz + Math.cos(P.bob * .5) * (running ? .006 : .003) * (moved > 0.001 ? 1 : 0));
 }
-function jump() { if (mode === 'play' && P.jy === 0) { P.vy = 5.4; sfx.jump(); } }
+function jump() { if (mode === 'play' && P.jy === 0) { P.vy = 5.4; sfx.jump(); FX.dust(P.x, P.z, 3, .4, .06, .9); FX.punch(1.2); } }
 
 /* =================== tương tác ở chòi / robot =================== */
 const nearTable = () => Math.hypot(P.x - HUT.tableX, P.z - HUT.tableZ) < 3.6;
@@ -391,7 +401,7 @@ const SLOTS = [
 ];
 function setSlot(i) {
   const s = SLOTS[i]; if (!s) return;
-  if (!s.ok()) { toast('Chưa mở khóa — mở trong cây nâng cấp'); sfx.deny(); return; }
+  if (!s.ok()) { toast('Chưa mở khóa — mở trong cây nâng cấp'); deny(); return; }
   slot = s.k; peelProg = 0; buildVM(); renderToolbar();
 }
 const tb = $('toolbar');
@@ -438,19 +448,20 @@ function updateMarkers() {
   S.robots.forEach((r, i) => { const d = Math.hypot(P.x - r.x, P.z - r.z); if (d > 6 || r.state === 'full') marker('r' + i, r.state === 'full' ? '❗' : '🤖', Math.round(d) + ' m', V3(r.x, 1.2, r.z), r.state === 'full'); });
   for (const k in markers) if (!markers[k]._seen) markers[k].style.display = 'none';
 }
-let hudT = 0;
+let hudT = 0, dispMoney = 0, moneyTxt = '';
 function updateHUD(dt) {
+  dispMoney += (S.money - dispMoney) * Math.min(1, dt * 8); if (Math.abs(S.money - dispMoney) < 1) dispMoney = S.money;
+  const mt = fmtMoney(Math.round(dispMoney)); if (mt !== moneyTxt) { moneyTxt = mt; $('money').childNodes[0].nodeValue = mt; }
   // phần động — mỗi frame
   for (const f of floats) { f.t += dt; const p = project(f.pos); f.el.style.left = p.x + 'px'; f.el.style.top = p.y + 'px'; f.el.style.display = p.behind ? 'none' : ''; }
   updateMarkers();
   const ring = $('peelring');
   if (slot === 'scrape' && peelProg > 0.01) { ring.style.opacity = .95; ring.style.background = `conic-gradient(#fff ${peelProg * 360}deg, #ffffff22 0)`; } else ring.style.opacity = 0;
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
-  $('money').textContent = fmtMoney(S.money);
   const cap = ST.bagCap, bag = S.bagCells * CELL_AREA;
   $('bagtxt').textContent = `${fmtArea(bag)} / ${fmtArea(cap)} m²`;
-  $('bagbar').style.width = clamp(bag / cap * 100, 0, 100) + '%';
-  $('bag').classList.toggle('full', roomCells() <= 0);
+  { const fill = clamp(bag / cap, 0, 1), bb = $('bagbar'); bb.style.width = fill * 100 + '%'; bb.style.background = roomCells() <= 0 ? '' : `hsl(${105 - fill * 70},72%,52%)`; }
+  { const full = roomCells() <= 0, bg = $('bag'); if (full && !bg.classList.contains('full')) FX.pop(bg, 'shake'); bg.classList.toggle('full', full); }
   $('carried').textContent = S.carriedCells ? `+ ${fmtArea(S.carriedCells * CELL_AREA)} m² (thùng robot)` : '';
   const pct = S.totalCells * CELL_AREA / EARTH * 100;
   $('earthpct').textContent = pct.toFixed(pct < 1e-3 ? 14 : 10) + '%';
@@ -522,9 +533,10 @@ function refreshTree() {
 }
 function buyUpgrade(id) {
   const u = U_BY_ID[id], l = lvOf(id);
-  if (!canBuy(u)) { sfx.deny(); return; }
-  const c = u.cost(l); if (S.money < c) { sfx.deny(); toast('Chưa đủ tiền'); return; }
+  if (!canBuy(u)) { deny(); return; }
+  const c = u.cost(l); if (S.money < c) { deny(); toast('Chưa đủ tiền'); return; }
   S.money -= c; S.lv[id] = l + 1; ST = stats(S.lv); sfx.buy();
+  { const el = document.querySelector('#tree .node[data-id="' + id + '"]'); if (el) { const r = el.getBoundingClientRect(); FX.confetti(r.left + r.width / 2, r.top + r.height / 2); FX.pop(el, 'pop'); } FX.deltaText('-' + fmtMoney(c), 'down', $('upgMoney')); FX.buzz(25); }
   if (['butter', 'putty', 'floor', 'wall', 'giant'].includes(id)) { vmToolId = ''; }
   if (id === 'tape' || id === 'vacuum' || id === 'robot') toast(`Mở khóa: ${u.name} — phím ${id === 'tape' ? 2 : id === 'vacuum' ? 3 : 4}`);
   buildVM(); renderToolbar(); if (treeBuilt) refreshTree(); saveSoon();
@@ -627,7 +639,7 @@ if (TOUCH) {
   jz.addEventListener('pointerup', jend); jz.addEventListener('pointercancel', jend);
   const lz = $('lookzone'); let lid = null, lp = null;
   lz.addEventListener('pointerdown', e => { if (lid !== null) return; e.preventDefault(); lz.setPointerCapture(e.pointerId); lid = e.pointerId; lp = { x: e.clientX, y: e.clientY }; });
-  lz.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; e.preventDefault(); P.yaw -= (e.clientX - lp.x) * 0.0052; P.pitch = clamp(P.pitch - (e.clientY - lp.y) * 0.0052, -1.5, 1.5); lp = { x: e.clientX, y: e.clientY }; });
+  lz.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; e.preventDefault(); lookQ.x += (e.clientX - lp.x) * 0.0052; lookQ.y += (e.clientY - lp.y) * 0.0052; lp = { x: e.clientX, y: e.clientY }; });
   const lend = e => { if (e.pointerId === lid) lid = null; };
   lz.addEventListener('pointerup', lend); lz.addEventListener('pointercancel', lend);
   const hold = (id, on, off) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); on(b); }); const up = e => { off(b); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); };
@@ -669,16 +681,20 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (mode === 'play') pause(); } });
 
 /* =================== vòng lặp =================== */
-let last = performance.now(), todT = 0, saveAcc = 0, kickV = 0;
+let last = performance.now(), todT = 0, saveAcc = 0, kickV = 0, lastYaw = 0, lastPitch = 0, swayX = 0, swayY = 0;
+let emaDt = .016, dynT = 0; const dynOn = Q.get('dyn') !== '0';
 function update(dt) {
   S.tod += dt / DAY_LEN; if (S.tod >= 1) { S.tod -= 1; S.day++; toast('Ngày ' + S.day); }
   todT -= dt; if (todT <= 0) { todT = 0.2; const t = W.applyTime(S.tod); setNight(t.nightF); }
   movePlayer(dt); updateTools(dt);
   for (const r of S.robots) updateRobot(r, dt);
-  updateParticles(dt);
+  FX.update(dt, { sprint: P.sprint, vac: vac.on });
   // chuyển động dụng cụ
   kick = Math.max(0, kick - dt * 4); const swing = Math.max(peelProg > 0.01 ? Math.sin(peelProg * Math.PI) : 0, kick);
-  vm.position.y = -0.27 - swing * 0.05 + Math.sin(P.bob * .5) * .004; vm.rotation.x = -swing * 0.35; vm.position.z = -0.45 - swing * 0.08;
+  let dyaw = P.yaw - lastYaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); lastYaw = P.yaw; const dpit = P.pitch - lastPitch; lastPitch = P.pitch;
+  const kk = Math.min(1, dt * 10); swayX += (clamp(dyaw / Math.max(dt, .004) * .03, -.07, .07) - swayX) * kk; swayY += (clamp(-dpit / Math.max(dt, .004) * .03, -.05, .05) - swayY) * kk;
+  const vib = peelProg > .02 ? Math.sin(performance.now() * .055) * .007 * (.4 + peelProg) : 0;
+  vm.position.set(.26 + swayX + vib, -0.27 - swing * 0.05 + swayY + Math.sin(P.bob * .5) * .004, -0.45 - swing * 0.08); vm.rotation.set(-swing * 0.35, 0, swayX * 1.6 + vib * 3);
   if (slot !== vmSlot || ST.tool !== vmToolId) buildVM();
   // gửi mặt nạ lên GPU (giới hạn tần suất)
   maskUploadT -= dt; if (maskDirty && maskUploadT <= 0) { maskTex.needsUpdate = true; maskDirty = false; maskUploadT = low ? 0.125 : 0.066; }
@@ -690,7 +706,11 @@ function update(dt) {
 }
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  if (dynOn && raw < .5) {                                   // tự chỉnh độ phân giải render để giữ khung hình mượt
+    emaDt += (raw - emaDt) * .05; dynT += raw;
+    if (dynT > 1.2) { dynT = 0; const sc = W.getScale(); if (emaDt > .03 && sc > .55) W.setScale(sc - .1); else if (emaDt < .0195 && sc < (low ? .85 : 1)) W.setScale(sc + .05); }
+  }
   if (mode === 'play') update(dt);
   else if (mode === 'ui') { if (!$('map').classList.contains('hidden')) mapMarks(); else if (!$('upg').classList.contains('hidden')) $('upgMoney').textContent = fmtMoney(S.money); }
   else { P.yaw += dt * 0.03; camera.position.set(P.x, 1.65, P.z); camera.rotation.set(P.pitch, P.yaw, 0); if (maskDirty) { maskTex.needsUpdate = true; maskDirty = false; } }
@@ -699,6 +719,7 @@ function loop(now) {
 
 /* =================== khởi động =================== */
 const hadSave = load();
+dispMoney = S.money;
 W.refreshMap(0, 0, N - 1, N - 1); W.updateTable();
 maskTex.needsUpdate = true; W.applyTime(S.tod);
 camera.position.set(P.x, 1.65, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
@@ -708,4 +729,4 @@ requestAnimationFrame(loop);
 { const b = $('boot'); if (b) b.style.display = 'none'; }
 
 // tiện cho gỡ lỗi
-window.__game = { step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };
+window.__game = { step(dt, n) { for (let i = 0; i < n; i++) update(dt); }, S, P, mask, inp, keys, get ST() { return ST; }, get mode() { return mode; }, set slot(v) { slot = v; buildVM(); }, startNoLock() { window.__noLockPause = true; startGame(); }, buy: buyUpgrade, W, FX, fireVac, fireTape, lookQ, peelCells, addRobot, depositPlayer, openUpg, openMap, closeUi, fmtMoney, setSlot, tape, vac };

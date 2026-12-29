@@ -59,9 +59,18 @@ function tone(freq, dur, type = 'sine', gain = 0.2, delay = 0, f2 = null) {
 }
 
 export const sfx = {
-  peel(size = 1) { noise(0.22 + size * 0.03, 700, 3800, 0.35, 1.4); noise(0.12, 200, 90, 0.4, 0.8, 'lowpass'); },
-  cash() { [880, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.28, 'triangle', 0.16, i * 0.07)); noise(0.15, 5000, 6500, 0.08, 2, 'highpass', 0.05); },
-  buy() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'square', 0.07, i * 0.06)); },
+  peel(size = 1, combo = 0) {
+    const k = Math.pow(2, Math.min(combo, 14) / 14);          // combo càng cao, âm càng cao (tối đa 1 quãng tám)
+    noise(0.22 + size * 0.03, 700 * k, 3800 * k, 0.35, 1.4); noise(0.12, 200, 90, 0.4, 0.8, 'lowpass');
+    tone(260 * k, 0.09, 'triangle', 0.07, 0.01, 520 * k); noise(0.05, 5200, 7000, 0.07, 1.5, 'highpass', 0.02);
+  },
+  scratch(p = 0) { noise(0.05, 1800 + p * 2600, 2600 + p * 3000, 0.11, 1.8); },
+  coin(i = 0) { const f = 1318 * Math.pow(1.0595, [0, 2, 4, 7, 9][i % 5] + (i / 5 | 0) * 12 % 24); tone(f, 0.16, 'triangle', 0.1); tone(f * 2, 0.1, 'sine', 0.04, 0.01); },
+  cash() { [880, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.28, 'triangle', 0.16, i * 0.07)); noise(0.15, 5000, 6500, 0.08, 2, 'highpass', 0.05); noise(0.3, 300, 90, 0.25, 0.8, 'lowpass'); },
+  buy() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'square', 0.06, i * 0.055)); tone(1568, 0.5, 'triangle', 0.09, 0.28); noise(0.2, 3000, 8000, 0.06, 1.5, 'highpass', 0.2); },
+  land() { noise(0.16, 500, 110, 0.35, 0.8, 'lowpass'); tone(90, 0.16, 'sine', 0.3, 0, 45); },
+  chime(l = 1) { const base = 660 * Math.pow(1.0595, Math.min(l, 6) * 2); [0, 4, 7, 12].forEach((st, i) => tone(base * Math.pow(1.0595, st), 0.35, 'triangle', 0.1, i * 0.06)); },
+  ui() { tone(740, 0.05, 'square', 0.04, 0, 600); },
   deny() { tone(160, 0.2, 'sawtooth', 0.12, 0, 100); },
   tape() { noise(0.55, 400, 2600, 0.3, 1.0); tone(200, 0.3, 'sawtooth', 0.05, 0, 600); },
   place() { noise(0.12, 300, 100, 0.5, 0.8, 'lowpass'); tone(110, 0.2, 'sine', 0.3, 0, 60); },
